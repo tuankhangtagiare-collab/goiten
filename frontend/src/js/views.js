@@ -1,0 +1,1657 @@
+window.Views = (function () {
+  const { esc, toast, openModal, closeModal } = window.UI;
+  const { svg } = window.Icons;
+
+  function modeLabel(mode) {
+    return mode === 'allow_repeat' ? 'Cho phép trùng' : 'Không trùng';
+  }
+
+  function getSelectedClass() {
+    const st = window.AppState;
+    return st.classes.find((c) => c.id === st.selectedClassId) || st.classes[0] || null;
+  }
+
+  function getManagedClass() {
+    const st = window.AppState;
+    return st.classes.find((c) => c.id === st.manageClassId) || st.classes[0] || null;
+  }
+
+  // Instantly sync an updated ClassList into AppState without waiting for a full reload
+  function syncClassInState(updatedClass) {
+    if (!updatedClass || !updatedClass.id) return;
+    const st = window.AppState;
+    const idx = st.classes.findIndex((c) => c.id === updatedClass.id);
+    if (idx >= 0) {
+      st.classes[idx] = updatedClass;
+    } else {
+      st.classes.push(updatedClass);
+    }
+    st.manageClassId = updatedClass.id;
+    if (!st.selectedClassId) st.selectedClassId = updatedClass.id;
+  }
+
+  // ==================== 1. OVERVIEW ====================
+  function renderOverview(container) {
+    const st = window.AppState;
+    const totalStudents = st.classes.reduce((sum, c) => sum + (c.students ? c.students.length : 0), 0);
+    const recent = st.history.slice(0, 8);
+
+    container.innerHTML = `
+      <div class="page-header">
+        <div class="page-title-group">
+          <h1>Tổng quan lớp học</h1>
+          <p>Chọn nhanh lớp học hoặc chế độ gọi số để bắt đầu tiết học ngay lập tức.</p>
+        </div>
+        <div class="page-actions">
+          <button class="btn btn-secondary" id="ovImportExcel" type="button">${svg('upload', 16)} Nhập Excel</button>
+          <button class="btn btn-primary" id="ovCreateClass" type="button">${svg('plus', 16)} Tạo lớp mới</button>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon blue">${svg('book', 22)}</div>
+          <div>
+            <div class="stat-value tabular-nums">${st.classes.length}</div>
+            <div class="stat-label">Danh sách lớp đã lưu</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon mint">${svg('users', 22)}</div>
+          <div>
+            <div class="stat-value tabular-nums">${totalStudents}</div>
+            <div class="stat-label">Tổng số học sinh</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon navy">${svg('clock', 22)}</div>
+          <div>
+            <div class="stat-value tabular-nums">${typeof st.historyCount === 'number' ? st.historyCount : st.history.length}</div>
+            <div class="stat-label">Lượt gọi đã ghi nhận</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon amber">${svg('gamepad', 22)}</div>
+          <div>
+            <div class="stat-value tabular-nums">${st.games.length}</div>
+            <div class="stat-label">Trò chơi tương tác</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="overview-grid">
+        <section class="card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+            <h2 style="font-size:17px;">Lớp học của bạn</h2>
+            <button class="btn btn-ghost btn-sm" data-goto="classes" type="button">Quản lý tất cả</button>
+          </div>
+          ${
+            st.classes.length === 0
+              ? `<div class="empty-state" style="padding:32px 16px;">
+                  <div class="empty-state-icon">${svg('book', 26)}</div>
+                  <h3>Chưa có danh sách lớp nào</h3>
+                  <p>Tạo lớp thủ công hoặc nhập nhanh từ tệp Excel (.xlsx, .csv) để bắt đầu gọi theo tên.</p>
+                  <div style="display:flex;gap:10px;margin-top:6px;">
+                    <button class="btn btn-primary" id="ovEmptyCreate" type="button">${svg('plus', 16)} Tạo lớp mới</button>
+                    <button class="btn btn-secondary" id="ovEmptyImport" type="button">${svg('upload', 16)} Nhập Excel</button>
+                  </div>
+                </div>`
+              : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;">
+                  ${st.classes
+                    .map(
+                      (c) => `
+                    <div class="class-card-item" data-quick-class="${esc(c.id)}">
+                      <div class="class-item-meta">
+                        <h4>${esc(c.name)}</h4>
+                        <span>${(c.students || []).length} học sinh</span>
+                      </div>
+                      <span class="badge badge-blue">Gọi ngay</span>
+                    </div>`
+                    )
+                    .join('')}
+                </div>`
+          }
+
+          <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--color-border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div>
+              <strong style="font-size:14.5px;">Gọi nhanh theo số thứ tự</strong>
+              <div style="font-size:13px;color:var(--color-fg-muted);">Không cần danh sách tên — chỉ cần nhập sĩ số lớp.</div>
+            </div>
+            <button class="btn btn-mint" data-goto="pick-number" type="button">${svg('hash', 16)} Mở Gọi theo số</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+            <h2 style="font-size:17px;">Gọi gần đây</h2>
+            <button class="btn btn-ghost btn-sm" data-goto="history" type="button">Xem lịch sử</button>
+          </div>
+          ${
+            recent.length === 0
+              ? `<div class="empty-state" style="padding:36px 16px;">
+                  <div class="empty-state-icon">${svg('clock', 24)}</div>
+                  <h3>Chưa có lượt gọi nào</h3>
+                  <p>Kết quả gọi học sinh sẽ được lưu tự động tại đây.</p>
+                </div>`
+              : `<div style="display:flex;flex-direction:column;gap:8px;">
+                  ${recent
+                    .map(
+                      (h) => `
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;background:var(--color-surface-subtle);">
+                      <div>
+                        <div style="font-weight:700;color:var(--color-primary);">${esc(h.targetLabel)}</div>
+                        <div style="font-size:12.5px;color:var(--color-fg-muted);">${esc(h.className)} · ${esc(h.gameName)}</div>
+                      </div>
+                      <span class="badge badge-neutral tabular-nums">${esc(h.timestamp.slice(11, 16))}</span>
+                    </div>`
+                    )
+                    .join('')}
+                </div>`
+          }
+        </section>
+      </div>
+    `;
+
+    container.querySelectorAll('[data-goto]').forEach((b) => {
+      b.addEventListener('click', () => window.App.navigate(b.getAttribute('data-goto')));
+    });
+    container.querySelectorAll('[data-quick-class]').forEach((el) => {
+      el.addEventListener('click', () => {
+        window.AppState.selectedClassId = el.getAttribute('data-quick-class');
+        window.App.navigate('pick-name');
+      });
+    });
+    const bindCreate = (id) => {
+      const btn = container.querySelector(id);
+      if (btn) btn.addEventListener('click', () => openCreateClassModal());
+    };
+    const bindImport = (id) => {
+      const btn = container.querySelector(id);
+      if (btn) btn.addEventListener('click', () => startExcelImportFlow());
+    };
+    bindCreate('#ovCreateClass');
+    bindCreate('#ovEmptyCreate');
+    bindImport('#ovImportExcel');
+    bindImport('#ovEmptyImport');
+  }
+
+  // ==================== 2 & 3. PICKER VIEW (NAME & NUMBER) ====================
+  async function renderPicker(container, targetType) {
+    const st = window.AppState;
+    const isNumber = targetType === 'number';
+    let selectedClass = null;
+
+    if (!isNumber) {
+      selectedClass = getSelectedClass();
+      if (selectedClass) st.selectedClassId = selectedClass.id;
+    }
+
+    // Fetch live session status from Go backend
+    let status = { total: 0, usedCount: 0, remaining: 0, exhausted: false, usedIds: [], sessionKey: '' };
+    if (isNumber || selectedClass) {
+      try {
+        status = await window.API.getSessionStatus(
+          targetType,
+          isNumber ? '' : selectedClass.id,
+          st.rangeMin,
+          st.rangeMax
+        );
+        st.sessionStatus = status;
+      } catch (_) {}
+    }
+
+    const candidates = isNumber
+      ? Array.from({ length: Math.max(0, st.rangeMax - st.rangeMin + 1) }, (_, i) => {
+          const n = String(st.rangeMin + i);
+          return { id: n, label: n };
+        })
+      : (selectedClass ? selectedClass.students : []).map((s) => ({ id: s.id, label: s.name }));
+
+    const usedSet = new Set(status.usedIds || []);
+    const availableCandidates =
+      st.mode === 'no_repeat' ? candidates.filter((c) => !usedSet.has(c.id)) : candidates;
+
+    container.innerHTML = `
+      <div class="picker-layout">
+        <!-- Top Toolbar -->
+        <div class="picker-toolbar">
+          <div class="toolbar-group">
+            ${
+              isNumber
+                ? `
+                  <label style="font-size:13.5px;font-weight:600;color:var(--color-fg-secondary);">Khoảng số:</label>
+                  <input type="number" class="input tabular-nums" id="numMin" value="${st.rangeMin}" min="1" max="2000" style="width:76px;min-height:36px;" aria-label="Số bắt đầu" />
+                  <span style="color:var(--color-fg-muted);font-weight:600;">đến</span>
+                  <input type="number" class="input tabular-nums" id="numMax" value="${st.rangeMax}" min="1" max="2000" style="width:84px;min-height:36px;" aria-label="Số kết thúc" />
+                  <div class="toolbar-group" style="gap:5px;">
+                    ${[30, 35, 45, 60, 100, 200]
+                      .map(
+                        (n) =>
+                          `<button class="btn btn-secondary btn-sm tabular-nums ${st.rangeMin === 1 && st.rangeMax === n ? 'btn-primary' : ''}" data-preset-num="${n}" type="button">1–${n}</button>`
+                      )
+                      .join('')}
+                  </div>
+                `
+                : `
+                  <label for="pickerClassSelect" style="font-size:13.5px;font-weight:600;color:var(--color-fg-secondary);">Lớp:</label>
+                  <select id="pickerClassSelect" class="select" style="width:220px;min-height:36px;">
+                    ${
+                      st.classes.length === 0
+                        ? '<option value="">-- Chưa có lớp nào --</option>'
+                        : st.classes
+                            .map(
+                              (c) =>
+                                `<option value="${esc(c.id)}" ${selectedClass && c.id === selectedClass.id ? 'selected' : ''}>${esc(c.name)} (${(c.students || []).length} HS)</option>`
+                            )
+                            .join('')
+                    }
+                  </select>
+                `
+            }
+          </div>
+
+          <div class="toolbar-group">
+            <div class="segmented" role="group" aria-label="Chế độ gọi">
+              <button class="segmented-btn ${st.mode === 'no_repeat' ? 'is-active' : ''}" data-set-mode="no_repeat" type="button">Không trùng</button>
+              <button class="segmented-btn ${st.mode === 'allow_repeat' ? 'is-active' : ''}" data-set-mode="allow_repeat" type="button">Cho phép trùng</button>
+            </div>
+            <span class="badge ${status.exhausted && st.mode === 'no_repeat' ? 'badge-warning' : 'badge-mint'} tabular-nums" id="sessionBadge">
+              ${
+                st.mode === 'no_repeat'
+                  ? `Còn ${status.remaining} / ${status.total}`
+                  : `Tổng ${status.total} (Trùng lặp)`
+              }
+            </span>
+            <button class="btn btn-secondary btn-sm" id="btnPresentationToggle" type="button" title="Toàn màn hình (F11)">
+              ${svg(st.isPresentation ? 'minimize' : 'maximize', 15)}
+              <span>${st.isPresentation ? 'Thoát chiếu' : 'Trình chiếu'}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 10 Games Selector Strip -->
+        <div class="game-strip" id="gameStrip" role="tablist" aria-label="Chọn trò chơi">
+          ${st.games
+            .map(
+              (g) => `
+            <button class="game-chip ${g.id === st.selectedGameId ? 'is-active' : ''}" data-game-id="${esc(g.id)}" role="tab" aria-selected="${g.id === st.selectedGameId}" type="button" title="${esc(g.description)}">
+              <span class="game-chip-dot" style="background:${esc(g.accent)};"></span>
+              <span>${esc(g.shortName)}</span>
+            </button>`
+            )
+            .join('')}
+        </div>
+
+        <!-- Stage Wrapper -->
+        <div class="stage-wrapper" id="stageWrapper">
+          <div class="game-stage" id="gameStage"></div>
+
+          <!-- Winner Spotlight Overlay (Hidden until pick completes) -->
+          <div class="winner-overlay hidden" id="winnerOverlay">
+            <div class="winner-card">
+              <div class="winner-eyebrow">${svg('award', 15)} Kết quả ngẫu nhiên</div>
+              <div class="winner-name" id="winnerName">—</div>
+              <div class="winner-meta" id="winnerMeta"></div>
+              <div class="winner-actions">
+                <button class="btn btn-mint btn-lg" id="btnOverlayNext" type="button">${svg('play', 18)} Gọi lượt tiếp theo</button>
+                <button class="btn btn-secondary btn-lg" id="btnOverlaySkip" type="button">${svg('skip', 17)} Bỏ qua kết quả này</button>
+                <button class="btn btn-ghost btn-lg" id="btnOverlayClose" type="button">Đóng</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Action Controls -->
+        <div class="picker-controls">
+          <div class="toolbar-group">
+            <button class="btn btn-start-pick" id="btnStartPick" type="button" ${
+              candidates.length === 0 ? 'disabled' : ''
+            }>
+              ${svg('play', 18)}
+              <span id="btnStartLabel">${status.exhausted && st.mode === 'no_repeat' ? 'Đã gọi hết danh sách' : 'Bắt đầu gọi'}</span>
+            </button>
+            <button class="btn btn-secondary" id="btnSkipLast" type="button" ${!st.lastPick ? 'disabled' : ''}>
+              ${svg('skip', 16)} Bỏ qua kết quả vừa gọi
+            </button>
+            <button class="btn btn-secondary" id="btnResetSession" type="button">
+              ${svg('refresh', 16)} Đặt lại lượt
+            </button>
+          </div>
+          <div class="toolbar-group">
+            <span style="font-size:12.5px;color:var(--color-fg-muted);">Mẹo: Nhấn <strong>Space</strong> để gọi nhanh</span>
+            <button class="btn btn-ghost btn-sm" id="btnShowCalled" type="button">
+              ${svg('clock', 15)} Đã gọi trong phiên (${status.usedCount})
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Mount active game preview on stage
+    const stageEl = container.querySelector('#gameStage');
+    if (candidates.length === 0) {
+      stageEl.innerHTML = `
+        <div class="empty-state" style="height:100%;">
+          <div class="empty-state-icon">${svg('users', 28)}</div>
+          <h3>${isNumber ? 'Khoảng số chưa hợp lệ' : 'Chưa có học sinh trong lớp'}</h3>
+          <p>${
+            isNumber
+              ? 'Vui lòng nhập khoảng số hợp lệ (ví dụ từ 1 đến 34).'
+              : 'Hãy tạo lớp mới hoặc nhập danh sách học sinh từ Excel để bắt đầu.'
+          }</p>
+          ${
+            !isNumber
+              ? `<button class="btn btn-primary" id="stageGotoClasses" type="button">${svg('plus', 16)} Quản lý danh sách lớp</button>`
+              : ''
+          }
+        </div>
+      `;
+      const gotoBtn = stageEl.querySelector('#stageGotoClasses');
+      if (gotoBtn) gotoBtn.addEventListener('click', () => window.App.navigate('classes'));
+    } else {
+      window.GameEngine.mount(
+        st.selectedGameId,
+        stageEl,
+        availableCandidates.length > 0 ? availableCandidates : candidates
+      );
+    }
+
+    // Bind class selector
+    const classSel = container.querySelector('#pickerClassSelect');
+    if (classSel) {
+      classSel.addEventListener('change', () => {
+        st.selectedClassId = classSel.value;
+        st.lastPick = null;
+        renderPicker(container, 'name');
+      });
+    }
+
+    // Bind number range inputs & presets
+    const numMin = container.querySelector('#numMin');
+    const numMax = container.querySelector('#numMax');
+    const applyNumRange = () => {
+      const a = Math.max(1, parseInt(numMin.value, 10) || 1);
+      const b = Math.max(a, Math.min(2000, parseInt(numMax.value, 10) || a));
+      st.rangeMin = a;
+      st.rangeMax = b;
+      st.lastPick = null;
+      renderPicker(container, 'number');
+    };
+    if (numMin && numMax) {
+      numMin.addEventListener('change', applyNumRange);
+      numMax.addEventListener('change', applyNumRange);
+    }
+    container.querySelectorAll('[data-preset-num]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        st.rangeMin = 1;
+        st.rangeMax = Number(btn.getAttribute('data-preset-num'));
+        st.lastPick = null;
+        renderPicker(container, 'number');
+      });
+    });
+
+    // Bind mode switch
+    container.querySelectorAll('[data-set-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (st.isPicking) return;
+        st.mode = btn.getAttribute('data-set-mode');
+        renderPicker(container, targetType);
+      });
+    });
+
+    // Bind game chips
+    container.querySelectorAll('[data-game-id]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        if (st.isPicking) return;
+        st.selectedGameId = chip.getAttribute('data-game-id');
+        container.querySelectorAll('[data-game-id]').forEach((c) => {
+          const active = c.getAttribute('data-game-id') === st.selectedGameId;
+          c.classList.toggle('is-active', active);
+          c.setAttribute('aria-selected', String(active));
+        });
+        if (candidates.length > 0) {
+          window.GameEngine.mount(
+            st.selectedGameId,
+            stageEl,
+            availableCandidates.length > 0 ? availableCandidates : candidates
+          );
+        }
+      });
+    });
+
+    // Bind presentation mode
+    container.querySelector('#btnPresentationToggle').addEventListener('click', () => {
+      window.App.togglePresentation();
+    });
+
+    // Helper to execute pick
+    const runPick = async () => {
+      if (st.isPicking) return;
+      const overlay = container.querySelector('#winnerOverlay');
+      if (overlay) overlay.classList.add('hidden');
+
+      st.isPicking = true;
+      const startBtn = container.querySelector('#btnStartPick');
+      const startLabel = container.querySelector('#btnStartLabel');
+      if (startBtn) startBtn.disabled = true;
+      if (startLabel) startLabel.textContent = 'Đang chọn ngẫu nhiên...';
+
+      try {
+        const res = await window.API.pick({
+          targetType,
+          classId: isNumber ? '' : st.selectedClassId,
+          rangeMin: st.rangeMin,
+          rangeMax: st.rangeMax,
+          mode: st.mode,
+          gameId: st.selectedGameId,
+        });
+
+        st.lastPick = res;
+
+        // Animate game to exact backend winner!
+        await window.GameEngine.play(st.selectedGameId, stageEl, res);
+
+        // Update history in memory without slow full-history IPC roundtrip
+        if (res.historyEntry) {
+          st.history = [res.historyEntry, ...(st.history || [])].slice(0, 50);
+          st.historyCount = (typeof st.historyCount === 'number' ? st.historyCount : 0) + 1;
+        }
+
+        // Show big winner overlay
+        const nameEl = container.querySelector('#winnerName');
+        const metaEl = container.querySelector('#winnerMeta');
+        if (nameEl) nameEl.textContent = isNumber ? `Số ${res.winner.label}` : res.winner.label;
+        if (metaEl) {
+          metaEl.textContent =
+            st.mode === 'no_repeat'
+              ? `Đã gọi ${res.usedCount}/${res.totalCount} · Còn lại ${res.remaining} lượt`
+              : `Chế độ cho phép trùng · Tổng ${res.totalCount}`;
+        }
+        if (overlay) overlay.classList.remove('hidden');
+
+        // Update badge & called count
+        const badge = container.querySelector('#sessionBadge');
+        if (badge) {
+          badge.textContent =
+            st.mode === 'no_repeat'
+              ? `Còn ${res.remaining} / ${res.totalCount}`
+              : `Tổng ${res.totalCount} (Trùng lặp)`;
+          badge.className = `badge ${res.exhausted ? 'badge-warning' : 'badge-mint'} tabular-nums`;
+        }
+        const skipBtn = container.querySelector('#btnSkipLast');
+        if (skipBtn) skipBtn.disabled = false;
+        const calledBtn = container.querySelector('#btnShowCalled');
+        if (calledBtn) calledBtn.innerHTML = `${svg('clock', 15)} Đã gọi trong phiên (${res.usedCount})`;
+        if (startLabel) {
+          startLabel.textContent = res.exhausted && st.mode === 'no_repeat' ? 'Đã gọi hết — Đặt lại lượt' : 'Bắt đầu gọi';
+        }
+      } catch (err) {
+        const msg = String(err && err.message ? err.message : err);
+        if (msg.includes('gọi hết')) {
+          toast('Đã gọi hết toàn bộ danh sách trong phiên này! Nhấn "Đặt lại lượt" để bắt đầu vòng mới.', 'warning');
+        } else {
+          toast(msg || 'Không thể chọn học sinh.', 'error');
+        }
+        if (startLabel) startLabel.textContent = 'Bắt đầu gọi';
+      } finally {
+        st.isPicking = false;
+        if (startBtn) startBtn.disabled = false;
+      }
+    };
+
+    // Helper to skip last result
+    const skipLast = async () => {
+      if (!st.lastPick || st.isPicking) return;
+      try {
+        const skippedHistId = st.lastPick.historyEntry ? st.lastPick.historyEntry.id : '';
+        await window.API.skipLastPick(
+          st.lastPick.sessionKey,
+          st.lastPick.winner.id,
+          skippedHistId
+        );
+        if (skippedHistId) {
+          st.history = (st.history || []).filter((h) => h.id !== skippedHistId);
+          st.historyCount = Math.max(0, (st.historyCount || 1) - 1);
+        }
+        st.lastPick = null;
+        toast('Đã bỏ qua kết quả vừa chọn. Học sinh này có thể được gọi lại.', 'info');
+        renderPicker(container, targetType);
+      } catch (err) {
+        toast('Lỗi khi bỏ qua kết quả: ' + err, 'error');
+      }
+    };
+
+    container.querySelector('#btnStartPick').addEventListener('click', () => {
+      if (st.sessionStatus && st.sessionStatus.exhausted && st.mode === 'no_repeat') {
+        container.querySelector('#btnResetSession').click();
+        return;
+      }
+      runPick();
+    });
+    container.querySelector('#btnOverlayNext').addEventListener('click', runPick);
+    container.querySelector('#btnOverlaySkip').addEventListener('click', skipLast);
+    container.querySelector('#btnOverlayClose').addEventListener('click', () => {
+      container.querySelector('#winnerOverlay').classList.add('hidden');
+    });
+    container.querySelector('#btnSkipLast').addEventListener('click', skipLast);
+
+    container.querySelector('#btnResetSession').addEventListener('click', async () => {
+      if (st.isPicking) return;
+      const key = status.sessionKey || (isNumber ? `number:${st.rangeMin}-${st.rangeMax}` : `class:${st.selectedClassId}`);
+      await window.API.resetSession(key);
+      st.lastPick = null;
+      toast('Đã đặt lại lượt gọi cho phiên hiện tại.', 'success');
+      renderPicker(container, targetType);
+    });
+
+    container.querySelector('#btnShowCalled').addEventListener('click', async () => {
+      const fresh = await window.API.getSessionStatus(
+        targetType,
+        isNumber ? '' : st.selectedClassId,
+        st.rangeMin,
+        st.rangeMax
+      );
+      const idToLabel = new Map(candidates.map((c) => [c.id, c.label]));
+      const calledLabels = (fresh.usedIds || []).map((id) => idToLabel.get(id) || id);
+      openModal({
+        title: `Danh sách đã gọi trong phiên (${calledLabels.length}/${fresh.total})`,
+        bodyHTML:
+          calledLabels.length === 0
+            ? '<p style="color:var(--color-fg-muted);">Chưa có ai được gọi trong phiên hiện tại.</p>'
+            : `<div style="display:flex;flex-wrap:wrap;gap:8px;">
+                ${calledLabels
+                  .map((lbl, idx) => `<span class="badge badge-blue">${idx + 1}. ${esc(lbl)}</span>`)
+                  .join('')}
+              </div>`,
+        footerHTML: `<button class="btn btn-secondary" data-close-modal type="button">Đóng</button>`,
+      });
+    });
+
+    // Expose Spacebar shortcut trigger
+    window.App.triggerCurrentPick = runPick;
+  }
+
+  // ==================== 4. CLASS MANAGER ====================
+  function renderClasses(container) {
+    const st = window.AppState;
+    const activeClass = getManagedClass();
+    if (activeClass) st.manageClassId = activeClass.id;
+
+    const query = (st.studentSearchQuery || '').trim().toLowerCase();
+    const filteredStudents = activeClass
+      ? (activeClass.students || []).filter((s) => s.name.toLowerCase().includes(query))
+      : [];
+
+    container.innerHTML = `
+      <div class="page-header">
+        <div class="page-title-group">
+          <h1>Danh sách lớp học</h1>
+          <p>Tạo, chỉnh sửa và nhập danh sách học sinh từ Excel. Dữ liệu được lưu tự động trên máy.</p>
+        </div>
+        <div class="page-actions">
+          <button class="btn btn-secondary" id="clsDownloadSample" type="button">${svg('download', 16)} Excel mẫu</button>
+          <button class="btn btn-secondary" id="clsImportExcel" type="button">${svg('upload', 16)} Nhập Excel / CSV</button>
+          <button class="btn btn-primary" id="clsCreateNew" type="button">${svg('plus', 16)} Tạo lớp mới</button>
+        </div>
+      </div>
+
+      <div class="classes-layout">
+        <!-- Left Class List -->
+        <aside class="card card-compact class-list-panel">
+          <div style="font-size:13px;font-weight:700;color:var(--color-fg-muted);text-transform:uppercase;letter-spacing:0.04em;padding:4px 6px;">
+            Các lớp đã lưu (${st.classes.length})
+          </div>
+          ${
+            st.classes.length === 0
+              ? `<div class="empty-state" style="padding:28px 12px;">
+                  <p>Chưa có lớp học nào. Nhấn "Tạo lớp mới" hoặc "Nhập Excel".</p>
+                </div>`
+              : st.classes
+                  .map(
+                    (c) => `
+                  <div class="class-card-item ${activeClass && c.id === activeClass.id ? 'is-selected' : ''}" data-select-class="${esc(c.id)}">
+                    <div class="class-item-meta">
+                      <h4>${esc(c.name)}</h4>
+                      <span>${(c.students || []).length} học sinh</span>
+                    </div>
+                    <span class="badge badge-neutral tabular-nums">${(c.students || []).length}</span>
+                  </div>`
+                  )
+                  .join('')
+          }
+        </aside>
+
+        <!-- Right Class Details -->
+        <section class="card" style="display:flex;flex-direction:column;gap:16px;">
+          ${
+            !activeClass
+              ? `<div class="empty-state" style="flex:1;">
+                  <div class="empty-state-icon">${svg('book', 28)}</div>
+                  <h3>Chọn hoặc tạo một danh sách lớp</h3>
+                  <p>Bạn có thể tạo nhiều lớp như Lớp 8C, Lớp 7C, Lớp 9A và chuyển đổi nhanh khi lên lớp.</p>
+                </div>`
+              : `
+                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--color-border);">
+                  <div>
+                    <h2 style="font-size:21px;">${esc(activeClass.name)}</h2>
+                    <div style="font-size:13px;color:var(--color-fg-muted);margin-top:3px;">
+                      ${(activeClass.students || []).length} học sinh · Cập nhật: ${esc(activeClass.updatedAt)}
+                    </div>
+                  </div>
+                  <div class="page-actions">
+                    <button class="btn btn-mint btn-sm" id="clsPickNow" type="button">${svg('play', 14)} Gọi lớp này</button>
+                    <button class="btn btn-secondary btn-sm" id="clsRename" type="button">${svg('edit', 14)} Đổi tên</button>
+                    <button class="btn btn-secondary btn-sm" id="clsDuplicate" type="button">${svg('copy', 14)} Sao chép</button>
+                    <button class="btn btn-secondary btn-sm" id="clsExport" type="button">${svg('download', 14)} Xuất file</button>
+                    <button class="btn btn-danger btn-sm" id="clsDelete" type="button">${svg('trash', 14)} Xóa</button>
+                  </div>
+                </div>
+
+                <!-- Inline Quick-Add Student Bar (Type + Enter for instant add!) -->
+                <div class="quick-add-bar">
+                  <input type="text" class="input" id="quickAddStuInput" placeholder="Nhập họ tên học sinh mới rồi nhấn Enter để thêm ngay..." autocomplete="off" />
+                  <button class="btn btn-primary" id="quickAddStuBtn" type="button">${svg('plus', 16)} Thêm ngay</button>
+                  <button class="btn btn-secondary" id="stuAddBtn" type="button" title="Dán nhiều tên cùng lúc">${svg('copy', 15)} Dán nhiều tên</button>
+                </div>
+
+                <!-- Student Search & Sort Toolbar -->
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                  <div style="position:relative;flex:1;min-width:200px;max-width:340px;">
+                    <input type="search" class="input" id="stuSearch" placeholder="Tìm kiếm học sinh trong lớp..." value="${esc(st.studentSearchQuery)}" />
+                  </div>
+                  <div class="toolbar-group">
+                    <button class="btn btn-secondary btn-sm" id="stuSortAsc" type="button">${svg('sort', 14)} Sắp xếp A–Z</button>
+                    <button class="btn btn-secondary btn-sm" id="stuSortDesc" type="button">${svg('sort', 14)} Z–A</button>
+                  </div>
+                </div>
+
+                <!-- Student Table -->
+                <div id="stuTableSection">
+                ${
+                  filteredStudents.length === 0
+                    ? `<div class="empty-state" style="padding:36px 16px;">
+                        <p>${query ? 'Không tìm thấy học sinh nào khớp từ khóa.' : 'Lớp này chưa có học sinh nào. Hãy gõ tên vào ô phía trên rồi nhấn Enter.'}</p>
+                      </div>`
+                    : `<div class="table-wrap" style="max-height:calc(100vh - 330px);overflow-y:auto;">
+                        <table class="data-table">
+                          <thead>
+                            <tr>
+                              <th style="width:68px;">STT</th>
+                              <th>Họ và tên học sinh</th>
+                              <th style="width:140px;text-align:right;">Thao tác</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            ${filteredStudents
+                              .map(
+                                (s, idx) => `
+                              <tr>
+                                <td class="tabular-nums" style="color:var(--color-fg-muted);font-weight:600;">${idx + 1}</td>
+                                <td style="font-weight:600;color:var(--color-fg);">${esc(s.name)}</td>
+                                <td style="text-align:right;">
+                                  <button class="btn btn-ghost btn-icon" data-edit-stu="${esc(s.id)}" data-stu-name="${esc(s.name)}" title="Sửa tên" type="button">${svg('edit', 15)}</button>
+                                  <button class="btn btn-ghost btn-icon" style="color:var(--color-danger);" data-del-stu="${esc(s.id)}" title="Xóa học sinh" type="button">${svg('trash', 15)}</button>
+                                </td>
+                              </tr>`
+                              )
+                              .join('')}
+                          </tbody>
+                        </table>
+                      </div>`
+                }
+                </div>
+              `
+          }
+        </section>
+      </div>
+    `;
+
+    // Bind header actions
+    container.querySelector('#clsCreateNew').addEventListener('click', () => openCreateClassModal());
+    container.querySelector('#clsImportExcel').addEventListener('click', () => startExcelImportFlow());
+    container.querySelector('#clsDownloadSample').addEventListener('click', async () => {
+      try {
+        const saved = await window.API.exportSampleExcel();
+        if (saved) toast('Đã lưu tệp Excel mẫu tại: ' + saved, 'success');
+      } catch (err) {
+        toast('Không thể tạo tệp mẫu: ' + err, 'error');
+      }
+    });
+
+    // Bind class selection
+    container.querySelectorAll('[data-select-class]').forEach((item) => {
+      item.addEventListener('click', () => {
+        st.manageClassId = item.getAttribute('data-select-class');
+        st.studentSearchQuery = '';
+        renderClasses(container);
+      });
+    });
+
+    if (!activeClass) return;
+
+    container.querySelector('#clsPickNow').addEventListener('click', () => {
+      st.selectedClassId = activeClass.id;
+      window.App.navigate('pick-name');
+    });
+
+    container.querySelector('#clsRename').addEventListener('click', () => {
+      openModal({
+        title: 'Đổi tên danh sách lớp',
+        bodyHTML: `
+          <div>
+            <label class="field-label" for="renameClassInput">Tên lớp mới</label>
+            <input id="renameClassInput" class="input" value="${esc(activeClass.name)}" />
+          </div>
+        `,
+        footerHTML: `
+          <button class="btn btn-secondary" data-close-modal type="button">Hủy</button>
+          <button class="btn btn-primary" id="confirmRenameClass" type="button">Lưu tên mới</button>
+        `,
+        onMount: (root) => {
+          const inp = root.querySelector('#renameClassInput');
+          inp.focus();
+          inp.select();
+          root.querySelector('#confirmRenameClass').addEventListener('click', async () => {
+            try {
+              await window.API.renameClass(activeClass.id, inp.value);
+              closeModal();
+              await window.App.reloadData();
+              toast('Đã cập nhật tên lớp.', 'success');
+              renderClasses(container);
+            } catch (err) {
+              toast(String(err), 'error');
+            }
+          });
+        },
+      });
+    });
+
+    container.querySelector('#clsDuplicate').addEventListener('click', async () => {
+      try {
+        const dup = await window.API.duplicateClass(activeClass.id, activeClass.name + ' (Bản sao)');
+        await window.App.reloadData();
+        st.manageClassId = dup.id;
+        toast('Đã sao chép danh sách lớp.', 'success');
+        renderClasses(container);
+      } catch (err) {
+        toast(String(err), 'error');
+      }
+    });
+
+    container.querySelector('#clsExport').addEventListener('click', async () => {
+      try {
+        const path = await window.API.exportClassExcel(activeClass.id);
+        if (path) toast('Đã xuất danh sách thành công: ' + path, 'success');
+      } catch (err) {
+        toast('Lỗi xuất file: ' + err, 'error');
+      }
+    });
+
+    container.querySelector('#clsDelete').addEventListener('click', () => {
+      openModal({
+        title: 'Xác nhận xóa danh sách lớp',
+        bodyHTML: `<p>Bạn có chắc muốn xóa lớp <strong>${esc(activeClass.name)}</strong> (${(activeClass.students || []).length} học sinh)? Hành động này không thể hoàn tác.</p>`,
+        footerHTML: `
+          <button class="btn btn-secondary" data-close-modal type="button">Hủy</button>
+          <button class="btn btn-danger" id="confirmDeleteClass" type="button">Xóa vĩnh viễn</button>
+        `,
+        onMount: (root) => {
+          root.querySelector('#confirmDeleteClass').addEventListener('click', async () => {
+            try {
+              await window.API.deleteClass(activeClass.id);
+              closeModal();
+              st.manageClassId = '';
+              await window.App.reloadData();
+              toast('Đã xóa danh sách lớp.', 'info');
+              renderClasses(container);
+            } catch (err) {
+              toast(String(err), 'error');
+            }
+          });
+        },
+      });
+    });
+
+    // Inline Quick-Add Student (instant update + refocus!)
+    const quickInp = container.querySelector('#quickAddStuInput');
+    const quickBtn = container.querySelector('#quickAddStuBtn');
+    const doQuickAdd = async () => {
+      const val = quickInp.value.trim();
+      if (!val) {
+        quickInp.focus();
+        return;
+      }
+      quickBtn.disabled = true;
+      try {
+        const updated = await window.API.addStudents(activeClass.id, [val]);
+        syncClassInState(updated);
+        st.studentSearchQuery = '';
+        renderClasses(container);
+        const nextQuick = container.querySelector('#quickAddStuInput');
+        if (nextQuick) nextQuick.focus();
+        toast(`Đã thêm "${val}" vào ${activeClass.name}.`, 'success');
+      } catch (err) {
+        toast(String(err), 'error');
+        quickBtn.disabled = false;
+      }
+    };
+    quickBtn.addEventListener('click', doQuickAdd);
+    quickInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        doQuickAdd();
+      }
+    });
+
+    // Fast Search (updates ONLY the table section — zero page re-render or focus flicker even on 200+ students!)
+    const searchInp = container.querySelector('#stuSearch');
+    const tableSec = container.querySelector('#stuTableSection');
+    searchInp.addEventListener('input', () => {
+      st.studentSearchQuery = searchInp.value;
+      const q = searchInp.value.trim().toLowerCase();
+      const list = (activeClass.students || []).filter((s) => s.name.toLowerCase().includes(q));
+      if (list.length === 0) {
+        tableSec.innerHTML = `<div class="empty-state" style="padding:36px 16px;"><p>${q ? 'Không tìm thấy học sinh nào khớp từ khóa.' : 'Lớp này chưa có học sinh nào.'}</p></div>`;
+      } else {
+        const editIcon = svg('edit', 15);
+        const trashIcon = svg('trash', 15);
+        tableSec.innerHTML = `<div class="table-wrap" style="max-height:calc(100vh - 330px);overflow-y:auto;"><table class="data-table"><thead><tr><th style="width:68px;">STT</th><th>Họ và tên học sinh</th><th style="width:140px;text-align:right;">Thao tác</th></tr></thead><tbody>${list
+          .map(
+            (s, idx) =>
+              `<tr><td class="tabular-nums" style="color:var(--color-fg-muted);font-weight:600;">${idx + 1}</td><td style="font-weight:600;color:var(--color-fg);">${esc(s.name)}</td><td style="text-align:right;"><button class="btn btn-ghost btn-icon" data-edit-stu="${esc(s.id)}" data-stu-name="${esc(s.name)}" title="Sửa tên" type="button">${editIcon}</button><button class="btn btn-ghost btn-icon" style="color:var(--color-danger);" data-del-stu="${esc(s.id)}" title="Xóa học sinh" type="button">${trashIcon}</button></td></tr>`
+          )
+          .join('')}</tbody></table></div>`;
+      }
+    });
+
+    // Sort
+    container.querySelector('#stuSortAsc').addEventListener('click', async () => {
+      const updated = await window.API.sortStudents(activeClass.id, 'asc');
+      syncClassInState(updated);
+      toast('Đã sắp xếp danh sách A → Z theo tên.', 'success');
+      renderClasses(container);
+    });
+    container.querySelector('#stuSortDesc').addEventListener('click', async () => {
+      const updated = await window.API.sortStudents(activeClass.id, 'desc');
+      syncClassInState(updated);
+      toast('Đã sắp xếp danh sách Z → A theo tên.', 'success');
+      renderClasses(container);
+    });
+
+    // Add students (bulk paste modal)
+    container.querySelector('#stuAddBtn').addEventListener('click', () => {
+      openModal({
+        title: `Dán nhiều học sinh vào ${activeClass.name}`,
+        bodyHTML: `
+          <div>
+            <label class="field-label" for="addStuTextarea">Nhập hoặc dán danh sách học sinh (mỗi học sinh một dòng)</label>
+            <textarea id="addStuTextarea" class="textarea" rows="8" placeholder="Nguyễn Minh Anh&#10;Trần Bảo Khang&#10;Lê Hoàng Gia Huy"></textarea>
+            <p style="font-size:12.5px;color:var(--color-fg-muted);margin-top:6px;">Có thể copy trực tiếp một cột tên từ Word hoặc Excel rồi dán vào đây.</p>
+          </div>
+        `,
+        footerHTML: `
+          <button class="btn btn-secondary" data-close-modal type="button">Hủy</button>
+          <button class="btn btn-primary" id="confirmAddStu" type="button">Thêm vào lớp</button>
+        `,
+        onMount: (root) => {
+          const ta = root.querySelector('#addStuTextarea');
+          ta.focus();
+          root.querySelector('#confirmAddStu').addEventListener('click', async () => {
+            const lines = ta.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+            if (lines.length === 0) {
+              toast('Vui lòng nhập ít nhất 1 tên học sinh.', 'warning');
+              return;
+            }
+            try {
+              const updated = await window.API.addStudents(activeClass.id, lines);
+              closeModal();
+              syncClassInState(updated);
+              st.studentSearchQuery = '';
+              toast(`Đã thêm ${lines.length} học sinh.`, 'success');
+              renderClasses(container);
+            } catch (err) {
+              toast(String(err), 'error');
+            }
+          });
+        },
+      });
+    });
+
+    // Single delegated listener for Edit & Delete across 200+ students
+    tableSec.addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-edit-stu]');
+      if (editBtn) {
+        const stuId = editBtn.getAttribute('data-edit-stu');
+        const oldName = editBtn.getAttribute('data-stu-name');
+        openModal({
+          title: 'Sửa tên học sinh',
+          bodyHTML: `
+            <div>
+              <label class="field-label" for="editStuInput">Họ và tên</label>
+              <input id="editStuInput" class="input" value="${esc(oldName)}" />
+            </div>
+          `,
+          footerHTML: `
+            <button class="btn btn-secondary" data-close-modal type="button">Hủy</button>
+            <button class="btn btn-primary" id="confirmEditStu" type="button">Cập nhật</button>
+          `,
+          onMount: (root) => {
+            const inp = root.querySelector('#editStuInput');
+            inp.focus();
+            inp.select();
+            const saveEdit = async () => {
+              try {
+                const updated = await window.API.updateStudent(activeClass.id, stuId, inp.value);
+                closeModal();
+                syncClassInState(updated);
+                toast('Đã cập nhật tên học sinh.', 'success');
+                renderClasses(container);
+              } catch (err) {
+                toast(String(err), 'error');
+              }
+            };
+            root.querySelector('#confirmEditStu').addEventListener('click', saveEdit);
+            inp.addEventListener('keydown', (ev) => {
+              if (ev.key === 'Enter') {
+                ev.preventDefault();
+                saveEdit();
+              }
+            });
+          },
+        });
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-del-stu]');
+      if (delBtn) {
+        const stuId = delBtn.getAttribute('data-del-stu');
+        try {
+          const updated = await window.API.deleteStudent(activeClass.id, stuId);
+          syncClassInState(updated);
+          toast('Đã xóa học sinh khỏi lớp.', 'info');
+          renderClasses(container);
+        } catch (err) {
+          toast(String(err), 'error');
+        }
+      }
+    });
+  }
+
+  // ==================== CREATE CLASS & EXCEL IMPORT MODALS ====================
+  function openCreateClassModal() {
+    openModal({
+      title: 'Tạo danh sách lớp mới',
+      bodyHTML: `
+        <div>
+          <label class="field-label" for="newClassName">Tên lớp học</label>
+          <input id="newClassName" class="input" placeholder="Ví dụ: Lớp 8C, Lớp 7A..." />
+        </div>
+        <div>
+          <label class="field-label" for="newClassStudents">Danh sách học sinh (tùy chọn — mỗi tên một dòng)</label>
+          <textarea id="newClassStudents" class="textarea" placeholder="Nguyễn Văn A&#10;Trần Thị B&#10;Lê Minh C"></textarea>
+        </div>
+      `,
+      footerHTML: `
+        <button class="btn btn-secondary" data-close-modal type="button">Hủy</button>
+        <button class="btn btn-primary" id="confirmCreateClass" type="button">Tạo danh sách</button>
+      `,
+      onMount: (root) => {
+        const nameInp = root.querySelector('#newClassName');
+        const stuTa = root.querySelector('#newClassStudents');
+        nameInp.focus();
+        root.querySelector('#confirmCreateClass').addEventListener('click', async () => {
+          const name = nameInp.value.trim();
+          if (!name) {
+            toast('Vui lòng nhập tên lớp học.', 'warning');
+            return;
+          }
+          const lines = stuTa.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+          try {
+            const created = await window.API.createClass(name, lines);
+            closeModal();
+            await window.App.reloadData();
+            window.AppState.manageClassId = created.id;
+            window.AppState.selectedClassId = created.id;
+            toast(`Đã tạo ${created.name} (${created.students.length} học sinh).`, 'success');
+            window.App.renderCurrentView();
+          } catch (err) {
+            toast(String(err), 'error');
+          }
+        });
+      },
+    });
+  }
+
+  async function startExcelImportFlow() {
+    try {
+      const preview = await window.API.selectAndPreviewExcel();
+      if (!preview) return; // user cancelled file dialog
+
+      const defaultClassName = preview.fileName.replace(/\.(xlsx|csv)$/i, '');
+      let selectedCol = preview.suggestedColumn || 0;
+      let skipHeader = true;
+
+      const countValid = (colIdx, skip) => {
+        const start = skip && preview.rows.length > 1 ? 1 : 0;
+        let count = 0;
+        for (let i = start; i < preview.rows.length; i++) {
+          if ((preview.rows[i][colIdx] || '').trim() !== '') count++;
+        }
+        return count;
+      };
+
+      const renderPreviewTable = (colIdx, skip) => {
+        const sampleRows = preview.rows.slice(0, 14);
+        return `
+          <div class="table-wrap" style="max-height:240px;overflow-y:auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:52px;">Dòng</th>
+                  ${preview.headers
+                    .map(
+                      (h, idx) =>
+                        `<th style="${idx === colIdx ? 'background:var(--color-accent-soft);color:var(--color-accent);' : ''}">${esc(h)}</th>`
+                    )
+                    .join('')}
+                </tr>
+              </thead>
+              <tbody>
+                ${sampleRows
+                  .map(
+                    (row, rIdx) => `
+                  <tr style="${skip && rIdx === 0 ? 'opacity:0.48;text-decoration:line-through;' : ''}">
+                    <td class="tabular-nums" style="color:var(--color-fg-muted);">${rIdx + 1}</td>
+                    ${row
+                      .map(
+                        (cell, cIdx) =>
+                          `<td style="${cIdx === colIdx ? 'background:var(--color-mint-soft);font-weight:600;' : ''}">${esc(cell)}</td>`
+                      )
+                      .join('')}
+                  </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      };
+
+      openModal({
+        title: `Xem trước nhập Excel: ${preview.fileName}`,
+        wide: true,
+        bodyHTML: `
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+            <div>
+              <label class="field-label" for="impClassName">Tên danh sách lớp sẽ lưu</label>
+              <input id="impClassName" class="input" value="${esc(defaultClassName)}" />
+            </div>
+            <div>
+              <label class="field-label" for="impColSelect">Chọn cột chứa Họ và tên</label>
+              <select id="impColSelect" class="select">
+                ${preview.headers
+                  .map((h, idx) => `<option value="${idx}" ${idx === selectedCol ? 'selected' : ''}>Cột ${idx + 1}: ${esc(h)}</option>`)
+                  .join('')}
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <label style="display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;">
+              <input type="checkbox" id="impSkipHeader" checked />
+              <span>Bỏ qua dòng đầu tiên (tiêu đề cột)</span>
+            </label>
+            <span class="badge badge-mint tabular-nums" id="impValidBadge">
+              Hợp lệ: ${countValid(selectedCol, skipHeader)} học sinh
+            </span>
+          </div>
+
+          <div id="impPreviewWrap">${renderPreviewTable(selectedCol, skipHeader)}</div>
+        `,
+        footerHTML: `
+          <button class="btn btn-secondary" data-close-modal type="button">Hủy</button>
+          <button class="btn btn-mint" id="confirmExcelImport" type="button">${svg('check', 16)} Xác nhận nhập</button>
+        `,
+        onMount: (root) => {
+          const colSel = root.querySelector('#impColSelect');
+          const skipChk = root.querySelector('#impSkipHeader');
+          const badge = root.querySelector('#impValidBadge');
+          const wrap = root.querySelector('#impPreviewWrap');
+          const nameInp = root.querySelector('#impClassName');
+
+          const refresh = () => {
+            selectedCol = Number(colSel.value);
+            skipHeader = skipChk.checked;
+            const valid = countValid(selectedCol, skipHeader);
+            badge.textContent = `Hợp lệ: ${valid} học sinh`;
+            wrap.innerHTML = renderPreviewTable(selectedCol, skipHeader);
+          };
+
+          colSel.addEventListener('change', refresh);
+          skipChk.addEventListener('change', refresh);
+
+          root.querySelector('#confirmExcelImport').addEventListener('click', async () => {
+            const clsName = nameInp.value.trim();
+            if (!clsName) {
+              toast('Vui lòng đặt tên cho danh sách lớp.', 'warning');
+              return;
+            }
+            try {
+              const created = await window.API.confirmImportExcel(
+                preview.filePath,
+                clsName,
+                selectedCol,
+                skipHeader
+              );
+              closeModal();
+              await window.App.reloadData();
+              window.AppState.manageClassId = created.id;
+              window.AppState.selectedClassId = created.id;
+              toast(`Nhập thành công ${created.students.length} học sinh vào ${created.name}!`, 'success');
+              window.App.navigate('classes');
+            } catch (err) {
+              toast('Lỗi nhập dữ liệu: ' + err, 'error');
+            }
+          });
+        },
+      });
+    } catch (err) {
+      toast('Không thể đọc tệp Excel/CSV: ' + err, 'error');
+    }
+  }
+
+  // ==================== 5. HISTORY ====================
+  async function renderHistory(container) {
+    const st = window.AppState;
+    const filterId = st.historyFilterClassId || '';
+    const entries = await window.API.listHistory(filterId);
+    const stats = await window.API.getHistoryStats(filterId);
+
+    // Collect distinct class/number groups present in history + saved classes
+    const groupMap = new Map();
+    st.classes.forEach((c) => groupMap.set(c.id, c.name));
+    st.history.forEach((h) => {
+      if (!groupMap.has(h.classId)) groupMap.set(h.classId, h.className);
+    });
+
+    const topTargets = Object.entries(stats.byTarget || {})
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8);
+
+    container.innerHTML = `
+      <div class="page-header">
+        <div class="page-title-group">
+          <h1>Lịch sử gọi học sinh</h1>
+          <p>Theo dõi chi tiết các lượt gọi theo từng lớp, không bị lẫn giữa các lớp khác nhau.</p>
+        </div>
+        <div class="page-actions">
+          <select id="histClassFilter" class="select" style="width:230px;">
+            <option value="">Tất cả các lớp & nhóm số</option>
+            ${Array.from(groupMap.entries())
+              .map(([id, name]) => `<option value="${esc(id)}" ${id === filterId ? 'selected' : ''}>${esc(name)}</option>`)
+              .join('')}
+          </select>
+          <button class="btn btn-secondary" id="histResetSession" type="button">${svg('refresh', 16)} Đặt lại phiên gọi</button>
+          <button class="btn btn-danger" id="histClearBtn" type="button" ${entries.length === 0 ? 'disabled' : ''}>${svg('trash', 16)} Xóa lịch sử</button>
+        </div>
+      </div>
+
+      ${
+        topTargets.length > 0
+          ? `<div class="card card-compact" style="margin-bottom:16px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                <strong style="font-size:14px;">Thống kê số lượt được gọi (${stats.totalCalls} lượt)</strong>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                ${topTargets
+                  .map(([lbl, cnt]) => `<span class="badge badge-blue">${esc(lbl)}: <strong>${cnt}</strong> lần</span>`)
+                  .join('')}
+              </div>
+            </div>`
+          : ''
+      }
+
+      <div class="card" style="padding:0;overflow:hidden;">
+        ${
+          entries.length === 0
+            ? `<div class="empty-state">
+                <div class="empty-state-icon">${svg('clock', 26)}</div>
+                <h3>Chưa có lịch sử gọi</h3>
+                <p>Mỗi lượt gọi theo tên hoặc theo số sẽ được lưu tự động kèm thời gian và trò chơi đã dùng.</p>
+              </div>`
+            : `<div class="table-wrap" style="border:none;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Thời gian</th>
+                      <th>Lớp / Nhóm</th>
+                      <th>Học sinh / Số</th>
+                      <th>Trò chơi</th>
+                      <th>Chế độ</th>
+                      <th style="width:72px;text-align:right;">Xóa</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${entries
+                      .map(
+                        (h) => `
+                      <tr>
+                        <td class="tabular-nums" style="color:var(--color-fg-muted);">${esc(h.timestamp)}</td>
+                        <td style="font-weight:600;">${esc(h.className)}</td>
+                        <td style="font-weight:700;color:var(--color-primary);">${esc(h.targetLabel)}</td>
+                        <td>${esc(h.gameName)}</td>
+                        <td><span class="badge ${h.mode === 'no_repeat' ? 'badge-mint' : 'badge-neutral'}">${modeLabel(h.mode)}</span></td>
+                        <td style="text-align:right;">
+                          <button class="btn btn-ghost btn-icon" style="color:var(--color-danger);" data-del-hist="${esc(h.id)}" type="button" title="Xóa kết quả này">${svg('trash', 15)}</button>
+                        </td>
+                      </tr>`
+                      )
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>`
+        }
+      </div>
+    `;
+
+    container.querySelector('#histClassFilter').addEventListener('change', (e) => {
+      st.historyFilterClassId = e.target.value;
+      renderHistory(container);
+    });
+
+    container.querySelector('#histResetSession').addEventListener('click', async () => {
+      const key = filterId ? (filterId.startsWith('number:') ? filterId : `class:${filterId}`) : '';
+      await window.API.resetSession(key);
+      toast('Đã đặt lại trạng thái phiên gọi.', 'success');
+    });
+
+    container.querySelector('#histClearBtn').addEventListener('click', () => {
+      openModal({
+        title: 'Xóa lịch sử gọi',
+        bodyHTML: `<p>Bạn có chắc muốn xóa ${filterId ? 'lịch sử của lớp đang chọn' : 'toàn bộ lịch sử gọi'}?</p>`,
+        footerHTML: `
+          <button class="btn btn-secondary" data-close-modal type="button">Hủy</button>
+          <button class="btn btn-danger" id="confirmClearHist" type="button">Xóa lịch sử</button>
+        `,
+        onMount: (root) => {
+          root.querySelector('#confirmClearHist').addEventListener('click', async () => {
+            await window.API.clearHistory(filterId);
+            closeModal();
+            await window.App.reloadData();
+            toast('Đã xóa lịch sử.', 'info');
+            renderHistory(container);
+          });
+        },
+      });
+    });
+
+    container.querySelectorAll('[data-del-hist]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await window.API.deleteHistoryEntry(btn.getAttribute('data-del-hist'));
+        await window.App.reloadData();
+        toast('Đã xóa một mục lịch sử.', 'info');
+        renderHistory(container);
+      });
+    });
+  }
+
+  // ==================== 6. SETTINGS ====================
+  async function renderSettings(container) {
+    const st = window.AppState;
+    const s = st.settings;
+    const dataInfo = await window.API.getDataInfo();
+    const curVer = dataInfo.version || st.appVersion || '1.1.0';
+
+    container.innerHTML = `
+      <div class="page-header">
+        <div class="page-title-group">
+          <h1>Cài đặt ứng dụng</h1>
+          <p>Tùy chỉnh khởi động cùng Windows, chạy ngầm khay hệ thống, âm thanh và sao lưu an toàn.</p>
+        </div>
+        <div class="page-actions">
+          <button class="btn btn-secondary btn-sm" id="setHideToTray" type="button">Thu nhỏ xuống khay hệ thống</button>
+          <button class="btn btn-danger btn-sm" id="setQuitApp" type="button">${svg('close', 14)} Thoát hoàn toàn</button>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;max-width:1140px;">
+        <!-- Card 1: Windows Integration & Background Tray -->
+        <section class="card" style="display:flex;flex-direction:column;gap:18px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <h2 style="font-size:17px;">Hệ thống Windows & Chạy ngầm</h2>
+            <span class="badge badge-mint">Win 10 / 11</span>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <div>
+              <div style="font-weight:600;">Khởi động cùng Windows</div>
+              <div style="font-size:13px;color:var(--color-fg-muted);">Tự động chạy sẵn khi bật máy tính giáo viên.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setStartup" ${s.launchAtStartup ? 'checked' : ''} />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <div>
+              <div style="font-weight:600;">Chạy ngầm ở khay hệ thống khi đóng [X]</div>
+              <div style="font-size:13px;color:var(--color-fg-muted);">Thu nhỏ xuống góc phải thanh Taskbar, bấm vào biểu tượng là mở lại tức thì.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setTray" ${s.minimizeToTray ? 'checked' : ''} />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <div>
+              <div style="font-weight:600;">Khởi động thu gọn dưới khay hệ thống</div>
+              <div style="font-size:13px;color:var(--color-fg-muted);">Khi mở máy sẽ nằm sẵn ở khay hệ thống, không bật đè lên màn hình.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setStartMin" ${s.startMinimized ? 'checked' : ''} />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;border-top:1px solid var(--color-border);">
+            <div>
+              <div style="font-weight:600;">Chế độ trình chiếu toàn màn hình</div>
+              <div style="font-size:13px;color:var(--color-fg-muted);">Phím tắt nhanh: F11</div>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="setFullscreenBtn" type="button">
+              ${svg(st.isPresentation ? 'minimize' : 'maximize', 15)} ${st.isPresentation ? 'Thoát chiếu' : 'Toàn màn hình'}
+            </button>
+          </div>
+        </section>
+
+        <!-- Card 2: Audio, Effects & Defaults -->
+        <section class="card" style="display:flex;flex-direction:column;gap:16px;">
+          <h2 style="font-size:17px;">Âm thanh, Hiệu ứng & Mặc định</h2>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <div>
+              <div style="font-weight:600;">Âm thanh trò chơi</div>
+              <div style="font-size:13px;color:var(--color-fg-muted);">Hiệu ứng âm thanh vui nhộn hoạt động 100% offline.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setSound" ${s.soundEnabled ? 'checked' : ''} />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
+              <label class="field-label" for="setVolume" style="margin:0;">Âm lượng</label>
+              <span class="tabular-nums" id="setVolVal" style="font-size:13px;font-weight:600;">${Math.round(s.volume * 100)}%</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;">
+              <input type="range" id="setVolume" min="0" max="100" value="${Math.round(s.volume * 100)}" style="flex:1;" />
+              <button class="btn btn-secondary btn-sm" id="btnTestSound" type="button">${svg('volume', 15)} Thử</button>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <div>
+              <div style="font-weight:600;">Hiệu ứng chuyển động</div>
+              <div style="font-size:13px;color:var(--color-fg-muted);">Tắt nếu muốn công bố kết quả nhanh tức thì.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setEffects" ${s.effectsEnabled ? 'checked' : ''} />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
+              <label class="field-label" for="setDuration" style="margin:0;">Thời gian diễn trò chơi</label>
+              <span class="tabular-nums" id="setDurVal" style="font-size:13px;font-weight:600;">${Number(s.animationDuration).toFixed(1)} giây</span>
+            </div>
+            <input type="range" id="setDuration" min="1.5" max="8" step="0.5" value="${s.animationDuration}" style="width:100%;" />
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div>
+              <label class="field-label" for="setDefaultGame">Trò chơi mặc định</label>
+              <select id="setDefaultGame" class="select">
+                ${st.games
+                  .map((g) => `<option value="${esc(g.id)}" ${g.id === s.defaultGame ? 'selected' : ''}>${esc(g.shortName)}</option>`)
+                  .join('')}
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="setDefaultMode">Chế độ mặc định</label>
+              <select id="setDefaultMode" class="select">
+                <option value="no_repeat" ${s.defaultMode === 'no_repeat' ? 'selected' : ''}>Không trùng</option>
+                <option value="allow_repeat" ${s.defaultMode === 'allow_repeat' ? 'selected' : ''}>Cho phép trùng</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <!-- Card 3: Auto-Update & Safe Data Backup -->
+        <section class="card" style="display:flex;flex-direction:column;gap:16px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <h2 style="font-size:17px;">Cập nhật & Bảo vệ dữ liệu</h2>
+            <span class="badge badge-blue tabular-nums">Phiên bản v${esc(curVer)}</span>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" id="btnCheckUpdateNow" type="button">${svg('refresh', 14)} Kiểm tra cập nhật</button>
+            <button class="btn btn-secondary btn-sm" id="btnPreviewUpdateBanner" type="button">${svg('sparkles', 14)} Xem thử thông báo update</button>
+          </div>
+
+          <div>
+            <label class="field-label" for="setUpdateUrl">Nguồn kiểm tra cập nhật (JSON / GitHub Release API)</label>
+            <input type="text" id="setUpdateUrl" class="input" style="font-size:12.5px;" value="${esc(s.updateManifestUrl || '')}" placeholder="https://.../version.json" />
+          </div>
+
+          <div style="padding-top:12px;border-top:1px solid var(--color-border);display:flex;flex-direction:column;gap:10px;">
+            <div style="font-weight:600;font-size:14px;">Sao lưu & Khôi phục toàn bộ dữ liệu</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-mint btn-sm" id="btnBackupJson" type="button">${svg('download', 14)} Sao lưu ra tệp</button>
+              <button class="btn btn-secondary btn-sm" id="btnRestoreJson" type="button">${svg('upload', 14)} Khôi phục từ tệp</button>
+              <button class="btn btn-danger btn-sm" id="setResetAllSessions" type="button">${svg('refresh', 14)} Đặt lại phiên gọi</button>
+            </div>
+            <div style="font-size:12px;color:var(--color-fg-muted);line-height:1.45;">
+              Tự động ghi an toàn + sao lưu dự phòng mỗi ngày tại:<br/>
+              <code style="font-family:var(--font-mono);font-size:11.5px;word-break:break-all;">${esc(dataInfo.filePath || '')}</code>
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+
+    const persist = async () => {
+      const updated = {
+        soundEnabled: container.querySelector('#setSound').checked,
+        effectsEnabled: container.querySelector('#setEffects').checked,
+        volume: Number(container.querySelector('#setVolume').value) / 100,
+        animationDuration: Number(container.querySelector('#setDuration').value),
+        defaultGame: container.querySelector('#setDefaultGame').value,
+        defaultMode: container.querySelector('#setDefaultMode').value,
+        launchAtStartup: container.querySelector('#setStartup').checked,
+        minimizeToTray: container.querySelector('#setTray').checked,
+        startMinimized: container.querySelector('#setStartMin').checked,
+        firstRunCompleted: true,
+        skippedVersion: st.settings.skippedVersion || '',
+        updateManifestUrl: container.querySelector('#setUpdateUrl').value.trim(),
+      };
+      try {
+        st.settings = await window.API.saveSettings(updated);
+        window.SoundFX.configure(st.settings);
+        toast('Đã lưu cài đặt hệ thống.', 'success');
+      } catch (err) {
+        toast('Lỗi lưu cài đặt: ' + err, 'error');
+      }
+    };
+
+    ['#setSound', '#setEffects', '#setDefaultGame', '#setDefaultMode', '#setStartup', '#setTray', '#setStartMin', '#setUpdateUrl'].forEach((sel) => {
+      container.querySelector(sel).addEventListener('change', persist);
+    });
+
+    const volRange = container.querySelector('#setVolume');
+    volRange.addEventListener('input', () => {
+      container.querySelector('#setVolVal').textContent = volRange.value + '%';
+    });
+    volRange.addEventListener('change', persist);
+
+    const durRange = container.querySelector('#setDuration');
+    durRange.addEventListener('input', () => {
+      container.querySelector('#setDurVal').textContent = Number(durRange.value).toFixed(1) + ' giây';
+    });
+    durRange.addEventListener('change', persist);
+
+    container.querySelector('#btnTestSound').addEventListener('click', () => {
+      window.SoundFX.configure({
+        soundEnabled: true,
+        volume: Number(volRange.value) / 100,
+      });
+      window.SoundFX.fanfare();
+    });
+
+    container.querySelector('#setFullscreenBtn').addEventListener('click', () => {
+      window.App.togglePresentation();
+    });
+
+    container.querySelector('#setHideToTray').addEventListener('click', () => {
+      window.API.hideToTray();
+    });
+
+    container.querySelector('#setQuitApp').addEventListener('click', () => {
+      openModal({
+        title: 'Thoát hoàn toàn ứng dụng',
+        bodyHTML: '<p>Dữ liệu lớp học và lịch sử đã được lưu an toàn. Bạn có muốn đóng hẳn ứng dụng (kể cả biểu tượng dưới khay hệ thống) không?</p>',
+        footerHTML: `
+          <button class="btn btn-secondary" data-close-modal type="button">Hủy</button>
+          <button class="btn btn-danger" id="confirmRealQuit" type="button">Thoát hoàn toàn</button>
+        `,
+        onMount: (root) => {
+          root.querySelector('#confirmRealQuit').addEventListener('click', () => {
+            window.API.quitApp();
+          });
+        },
+      });
+    });
+
+    container.querySelector('#btnCheckUpdateNow').addEventListener('click', () => {
+      window.App.checkUpdate(true);
+    });
+
+    container.querySelector('#btnPreviewUpdateBanner').addEventListener('click', () => {
+      window.App.showUpdateBanner({
+        currentVersion: curVer,
+        latestVersion: '1.2.0',
+        hasUpdate: true,
+        releaseNotes: 'Tối ưu hiệu năng trò chơi và bổ sung tính năng mới cho lớp học.',
+        downloadUrl: '',
+        isDemo: true,
+      });
+      toast('Đã hiển thị thanh thông báo cập nhật mẫu ở phía trên màn hình.', 'info');
+    });
+
+    container.querySelector('#btnBackupJson').addEventListener('click', async () => {
+      try {
+        const dest = await window.API.exportFullBackup();
+        if (dest) toast('Đã sao lưu toàn bộ dữ liệu tại: ' + dest, 'success');
+      } catch (err) {
+        toast('Lỗi sao lưu: ' + err, 'error');
+      }
+    });
+
+    container.querySelector('#btnRestoreJson').addEventListener('click', async () => {
+      try {
+        const ok = await window.API.importFullBackup();
+        if (ok) {
+          await window.App.reloadData();
+          toast('Đã khôi phục dữ liệu thành công!', 'success');
+          renderSettings(container);
+        }
+      } catch (err) {
+        toast('Không thể khôi phục: ' + err, 'error');
+      }
+    });
+
+    container.querySelector('#setResetAllSessions').addEventListener('click', async () => {
+      await window.API.resetAllSessions();
+      toast('Đã đặt lại tất cả các phiên gọi.', 'success');
+    });
+  }
+
+  // ==================== 7. FIRST-RUN SETUP WIZARD ====================
+  function openFirstRunWizard() {
+    const s = window.AppState.settings;
+    openModal({
+      title: 'Chào mừng đến với Gọi Học Sinh!',
+      lockBackdrop: true,
+      bodyHTML: `
+        <p style="font-size:14.5px;color:var(--color-fg-secondary);">
+          Thiết lập nhanh ứng dụng trước khi bắt đầu tiết học (bạn luôn có thể thay đổi lại trong mục <strong>Cài đặt</strong>):
+        </p>
+
+        <div style="display:flex;flex-direction:column;gap:14px;padding:14px 16px;border-radius:14px;background:var(--color-surface-subtle);border:1px solid var(--color-border);">
+          <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;">
+            <input type="checkbox" id="wizStartup" checked style="margin-top:4px;width:17px;height:17px;" />
+            <div>
+              <div style="font-weight:700;">Khởi động cùng Windows (Win 10 & Win 11)</div>
+              <div style="font-size:13px;color:var(--color-fg-muted);">Mở máy tính là ứng dụng tự chạy ngầm sẵn sàng phục vụ tiết dạy.</div>
+            </div>
+          </label>
+
+          <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;">
+            <input type="checkbox" id="wizTray" checked style="margin-top:4px;width:17px;height:17px;" />
+            <div>
+              <div style="font-weight:700;">Thu nhỏ xuống khay hệ thống (System Tray)</div>
+              <div style="font-size:13px;color:var(--color-fg-muted);">Xuất hiện ở góc phải thanh Taskbar — nhấp chuột là mở ngay lập tức, chuột phải để Thoát.</div>
+            </div>
+          </label>
+
+          <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;">
+            <input type="checkbox" id="wizSound" ${s.soundEnabled ? 'checked' : ''} style="margin-top:4px;width:17px;height:17px;" />
+            <div>
+              <div style="font-weight:700;">Bật âm thanh trò chơi vui nhộn</div>
+              <div style="font-size:13px;color:var(--color-fg-muted);">Tạo không khí hào hứng khi quay số, đua vịt, UFO bắt học sinh.</div>
+            </div>
+          </label>
+        </div>
+      `,
+      footerHTML: `
+        <button class="btn btn-secondary" id="wizFinishAndImport" type="button">${svg('upload', 15)} Hoàn tất & Nhập Excel</button>
+        <button class="btn btn-mint" id="wizFinishBtn" type="button">${svg('check', 16)} Hoàn tất thiết lập</button>
+      `,
+      onMount: (root) => {
+        const finish = async (goImport) => {
+          const startup = root.querySelector('#wizStartup').checked;
+          const tray = root.querySelector('#wizTray').checked;
+          const sound = root.querySelector('#wizSound').checked;
+          try {
+            const updated = await window.API.completeFirstRunSetup(startup, tray, sound);
+            window.AppState.settings = updated;
+            window.SoundFX.configure(updated);
+            closeModal();
+            toast('Thiết lập hoàn tất! Chúc thầy cô có tiết học thật vui.', 'success');
+            if (goImport) {
+              window.App.navigate('classes');
+              setTimeout(() => startExcelImportFlow(), 120);
+            }
+          } catch (err) {
+            toast('Lỗi lưu thiết lập: ' + err, 'error');
+            closeModal();
+          }
+        };
+        root.querySelector('#wizFinishBtn').addEventListener('click', () => finish(false));
+        root.querySelector('#wizFinishAndImport').addEventListener('click', () => finish(true));
+      },
+    });
+  }
+
+  return {
+    renderOverview,
+    renderPicker,
+    renderClasses,
+    renderHistory,
+    renderSettings,
+    openFirstRunWizard,
+  };
+})();

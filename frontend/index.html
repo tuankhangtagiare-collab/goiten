@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gọi Học Sinh – Classroom Random Picker</title>
+  <link rel="stylesheet" href="src/css/tokens.css" />
+  <link rel="stylesheet" href="src/css/base.css" />
+  <link rel="stylesheet" href="src/css/components.css" />
+  <link rel="stylesheet" href="src/css/games.css" />
+  <link rel="stylesheet" href="src/css/scenes.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar" aria-label="Điều hướng chính">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+            <rect width="32" height="32" rx="9" fill="url(#brandGrad)"/>
+            <path d="M16 7.5L23.5 11.5L16 15.5L8.5 11.5L16 7.5Z" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M10.5 14V19.5C10.5 21.2 13 22.8 16 22.8C19 22.8 21.5 21.2 21.5 19.5V14" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="24" cy="18.5" r="1.8" fill="#6EE7B7"/>
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#1E3A5F"/>
+                <stop offset="1" stop-color="#2563EB"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="brand-title">Gọi Học Sinh</span>
+            <span class="brand-ver" id="sidebarVersion">v1.1</span>
+          </div>
+          <span class="brand-sub">Classroom Picker</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav">
+        <button class="nav-item is-active" data-view="overview" type="button">
+          <span class="nav-icon" data-icon="home"></span>
+          <span class="nav-label">Tổng quan</span>
+        </button>
+        <button class="nav-item" data-view="pick-name" type="button">
+          <span class="nav-icon" data-icon="users"></span>
+          <span class="nav-label">Gọi theo tên</span>
+        </button>
+        <button class="nav-item" data-view="pick-number" type="button">
+          <span class="nav-icon" data-icon="hash"></span>
+          <span class="nav-label">Gọi theo số</span>
+        </button>
+        <button class="nav-item" data-view="classes" type="button">
+          <span class="nav-icon" data-icon="book"></span>
+          <span class="nav-label">Danh sách lớp học</span>
+        </button>
+        <button class="nav-item" data-view="history" type="button">
+          <span class="nav-icon" data-icon="clock"></span>
+          <span class="nav-label">Lịch sử gọi</span>
+        </button>
+        <button class="nav-item" data-view="settings" type="button">
+          <span class="nav-icon" data-icon="settings"></span>
+          <span class="nav-label">Cài đặt</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-credit">Credit by Khang</div>
+        <button class="btn-sidebar-present" id="btnToggleFullscreen" type="button" title="Chế độ trình chiếu toàn màn hình (F11)">
+          <span class="nav-icon" data-icon="maximize"></span>
+          <span>Trình chiếu</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Column (Update Notification Banner + Active View) -->
+    <div class="main-column">
+      <div id="updateBanner" class="update-banner hidden" role="region" aria-label="Thông báo cập nhật"></div>
+      <main class="main-content" id="mainContent" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <!-- Modal Root -->
+  <div id="modalRoot" class="modal-backdrop hidden" role="dialog" aria-modal="true"></div>
+
+  <!-- Toast Root -->
+  <div id="toastRoot" class="toast-container" aria-live="polite"></div>
+
+  <!-- Core Scripts (100% offline Vanilla JS) -->
+  <script src="src/js/icons.js"></script>
+  <script src="src/js/audio.js"></script>
+  <script src="src/js/api.js"></script>
+  <script src="src/js/state.js"></script>
+  <script src="src/js/game-engine.js"></script>
+  <script src="src/js/chars.js"></script>
+
+  <!-- 10 Games Library (registered into window.GameEngine) -->
+  <script src="src/games/ufo.js"></script>
+  <script src="src/games/duck-race.js"></script>
+  <script src="src/games/wheel.js"></script>
+  <script src="src/games/mystery-box.js"></script>
+  <script src="src/games/rocket.js"></script>
+  <script src="src/games/fishing.js"></script>
+  <script src="src/games/treasure.js"></script>
+  <script src="src/games/cards.js"></script>
+  <script src="src/games/balloons.js"></script>
+  <script src="src/games/doors.js"></script>
+
+  <!-- App Views & Bootstrapper -->
+  <script src="src/js/views.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

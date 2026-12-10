@@ -1,0 +1,12 @@
+# Build & temporary outputs
+build/bin/
+cmd/installer/payload/
+*.syso
+*.tmp
+*.bak
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

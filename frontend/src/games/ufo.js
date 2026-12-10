@@ -1,0 +1,505 @@
+// GAME 1: UFO – Đĩa bay bắt học sinh (60fps Canvas, supports 10 to 250+ roaming students smoothly)
+(function () {
+  const S = window.Stage2D;
+  let stage = null;
+  let stageHost = null;
+  let playState = null;
+  let kids = [];
+  let stars = [];
+  let particles = null;
+
+  function destroy() {
+    playState = null;
+    if (stage) {
+      stage.destroy();
+      stage = null;
+    }
+    kids = [];
+  }
+
+  function buildScene(stageEl, items) {
+    destroy();
+    stageHost = stageEl;
+    particles = S.createParticles();
+    const list = (items || []).slice(0, 240);
+    const scale = S.crowdScale(list.length);
+
+    stars = Array.from({ length: 42 }, (_, i) => ({
+      rx: ((i * 73 + 17) % 98) / 100,
+      ry: ((i * 41 + 7) % 46) / 100,
+      r: (i % 3) * 0.7 + 1.1,
+      ph: i * 0.8,
+    }));
+
+    let ufo = { x: 400, y: 92, tilt: 0, beam: 0, beamW: 0 };
+
+    stage = S.mountStage(
+      stageEl,
+      {
+        title: 'UFO – Đĩa bay bắt học sinh',
+        status: `${list.length} bạn nhỏ đang chạy chơi dưới sân trường...`,
+        lightHud: false,
+        onResize(w, h) {
+          if (!kids.length) return;
+          kids.forEach((k) => {
+            k.x = S.clamp(k.x, 36, w - 36);
+            k.y = S.clamp(k.y, h * 0.52, h - 18);
+          });
+        },
+      },
+      (ctx, W, H, dt, t) => {
+        drawBackground(ctx, W, H, t);
+        updateUFOAndKids(ctx, W, H, dt, t, ufo, scale, list.length);
+        particles.updateAndDraw(ctx, dt);
+      }
+    );
+
+    const { w: W, h: H } = stage.size;
+    ufo.x = W * 0.5;
+    ufo.y = Math.max(78, H * 0.19);
+
+    kids = list.map((item, idx) => {
+      const x = S.rnd(44, Math.max(60, W - 44));
+      const y = S.rnd(H * 0.53, Math.max(H * 0.58, H - 18));
+      return {
+        item,
+        idx,
+        x,
+        y,
+        tx: S.rnd(44, Math.max(60, W - 44)),
+        ty: S.rnd(H * 0.53, Math.max(H * 0.58, H - 18)),
+        spd: S.rnd(42, 74),
+        wait: S.rnd(0, 1.4),
+        flip: Math.random() < 0.5 ? -1 : 1,
+        walkT: S.rnd(0, 10),
+        panic: false,
+        abducted: 0,
+        rot: 0,
+        alpha: 1,
+        bubble: '',
+        bubbleT: 0,
+      };
+    });
+  }
+
+  function drawBackground(ctx, W, H, t) {
+    // Twilight sky gradient
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#0B132B');
+    sky.addColorStop(0.5, '#1C2541');
+    sky.addColorStop(1, '#2D3A6E');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // Stars (smooth sine alpha on canvas — zero DOM jitter!)
+    for (const st of stars) {
+      ctx.globalAlpha = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.1 + st.ph));
+      ctx.fillStyle = '#F8FAFC';
+      ctx.beginPath();
+      ctx.arc(st.rx * W, st.ry * H, st.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Glowing cartoon moon
+    const mx = W - 78;
+    const my = 76;
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.16)';
+    ctx.beginPath();
+    ctx.arc(mx, my, 46, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(mx, my, 28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FDE047';
+    ctx.beginPath();
+    ctx.arc(mx - 8, my - 5, 5, 0, Math.PI * 2);
+    ctx.arc(mx + 9, my + 8, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Distant classroom silhouette with warm glowing windows
+    const sy = H * 0.48;
+    ctx.fillStyle = '#16203D';
+    S.roundRectPath(ctx, 44, sy - 46, 132, 54, 6);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(36, sy - 44);
+    ctx.lineTo(110, sy - 70);
+    ctx.lineTo(184, sy - 44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FDE047';
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 4; c++) {
+        ctx.fillRect(58 + c * 28, sy - 36 + r * 18, 16, 11);
+      }
+    }
+
+    // Back rolling hill
+    ctx.fillStyle = '#14532D';
+    ctx.beginPath();
+    ctx.moveTo(0, H * 0.52);
+    ctx.quadraticCurveTo(W * 0.28, H * 0.42, W * 0.56, H * 0.5);
+    ctx.quadraticCurveTo(W * 0.82, H * 0.57, W, H * 0.47);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+
+    // Front lush schoolyard meadow
+    const grass = ctx.createLinearGradient(0, H * 0.48, 0, H);
+    grass.addColorStop(0, '#15803D');
+    grass.addColorStop(1, '#166534');
+    ctx.fillStyle = grass;
+    ctx.beginPath();
+    ctx.moveTo(0, H * 0.54);
+    ctx.quadraticCurveTo(W * 0.35, H * 0.48, W * 0.7, H * 0.53);
+    ctx.quadraticCurveTo(W * 0.88, H * 0.56, W, H * 0.52);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cute grass tufts
+    ctx.strokeStyle = 'rgba(134, 239, 172, 0.35)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 14; i++) {
+      const gx = ((i * 137 + 40) % (W - 60)) + 30;
+      const gy = H * 0.58 + ((i * 89) % Math.max(40, H * 0.36));
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx - 4, gy - 7);
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + 4, gy - 6);
+      ctx.stroke();
+    }
+  }
+
+  function drawUFOSaucer(ctx, ufo, H, t, hunting) {
+    ctx.save();
+    ctx.translate(ufo.x, ufo.y);
+
+    // Tractor beam / searchlight cone
+    if (ufo.beam > 0.01) {
+      const bh = Math.max(80, (ufo.targetY || H * 0.8) - ufo.y);
+      const topW = 26;
+      const botW = (hunting ? 62 : 76) * ufo.beam;
+      const grad = ctx.createLinearGradient(0, 18, 0, bh);
+      grad.addColorStop(0, hunting ? 'rgba(56, 189, 248, 0.45)' : 'rgba(52, 211, 153, 0.85)');
+      grad.addColorStop(0.7, hunting ? 'rgba(56, 189, 248, 0.18)' : 'rgba(56, 189, 248, 0.38)');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(-topW, 18);
+      ctx.lineTo(topW, 18);
+      ctx.lineTo(botW, bh);
+      ctx.lineTo(-botW, bh);
+      ctx.closePath();
+      ctx.fill();
+
+      // Rising tractor rings during abduction
+      if (!hunting && ufo.beam > 0.5) {
+        ctx.strokeStyle = 'rgba(167, 243, 208, 0.8)';
+        ctx.lineWidth = 2.5;
+        for (let r = 0; r < 4; r++) {
+          const prog = ((r / 4) - (t * 1.6) % 1 + 1) % 1;
+          const ry = 24 + prog * (bh - 30);
+          const rw = S.lerp(22, botW * 0.85, prog);
+          ctx.beginPath();
+          ctx.ellipse(0, ry, rw, 7, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+
+    ctx.rotate(ufo.tilt);
+
+    // Glass dome
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.55)';
+    ctx.strokeStyle = '#E0F2FE';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, -6, 36, Math.PI, Math.PI * 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cute green alien pilot inside dome!
+    const alienBob = Math.sin(t * 4) * 1.5;
+    ctx.fillStyle = '#4ADE80';
+    ctx.strokeStyle = '#14532D';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, -17 + alienBob, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Little antenna
+    ctx.beginPath();
+    ctx.moveTo(0, -29 + alienBob);
+    ctx.lineTo(0, -35 + alienBob);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -36 + alienBob, 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#FACC15';
+    ctx.fill();
+    // Big alien eyes
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.ellipse(-4.5, -18 + alienBob, 2.6, 3.5, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(4.5, -18 + alienBob, 2.6, 3.5, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(-5, -19.2 + alienBob, 1, 0, Math.PI * 2);
+    ctx.arc(4, -19.2 + alienBob, 1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dome specular shine
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(-14, -22, 9, 4.5, -0.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bottom saucer emitter pod
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 34, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Main metallic saucer hull
+    const hull = ctx.createLinearGradient(0, -10, 0, 18);
+    hull.addColorStop(0, '#F1F5F9');
+    hull.addColorStop(0.55, '#94A3B8');
+    hull.addColorStop(1, '#475569');
+    ctx.fillStyle = hull;
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 74, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Animated rotating rim lights
+    const lightColors = ['#FACC15', '#34D399', '#38BDF8', '#F472B6'];
+    for (let i = 0; i < 7; i++) {
+      const lx = -52 + i * 17.3;
+      const ly = 5 + Math.sin(((i - 3) / 3) * 1.1) * 4;
+      const activeIdx = Math.floor(t * (hunting ? 10 : 4)) % 7;
+      ctx.fillStyle = i === activeIdx ? '#FFFFFF' : lightColors[i % lightColors.length];
+      ctx.beginPath();
+      ctx.arc(lx, ly, i === activeIdx ? 5.2 : 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function updateUFOAndKids(ctx, W, H, dt, t, ufo, scale, totalCount) {
+    const baseY = Math.max(76, H * 0.18);
+    let hunting = false;
+
+    if (!playState) {
+      // Smooth sub-pixel idle hover (zero twitching!)
+      const targetX = W * 0.5 + Math.sin(t * 0.85) * Math.min(220, W * 0.28);
+      const targetY = baseY + Math.sin(t * 2.1) * 6;
+      ufo.x = S.lerp(ufo.x, targetX, Math.min(1, dt * 4));
+      ufo.y = S.lerp(ufo.y, targetY, Math.min(1, dt * 6));
+      ufo.tilt = Math.cos(t * 0.85) * 0.06;
+      ufo.beam = S.lerp(ufo.beam, 0, dt * 6);
+    } else {
+      const ps = playState;
+      ps.elapsed += dt * 1000;
+      const p = S.clamp(ps.elapsed / ps.durationMs, 0, 1);
+
+      if (p < 0.52) {
+        // Phase 1: Hunting sweep across the crowd + decoy fakeout!
+        hunting = true;
+        const hp = p / 0.52;
+        const sweepX =
+          hp < 0.72
+            ? W * 0.5 + Math.sin(hp * Math.PI * 3.4) * (W * 0.36)
+            : S.lerp(ufo.x, ps.decoy ? ps.decoy.x : ps.target.x, Math.min(1, dt * 9));
+        const vx = sweepX - ufo.x;
+        ufo.x = sweepX;
+        ufo.y = baseY + Math.sin(t * 6) * 5;
+        ufo.tilt = S.clamp(vx * 0.008, -0.22, 0.22);
+        ufo.beam = S.lerp(ufo.beam, 0.85, dt * 8);
+        ufo.targetY = H * 0.88;
+
+        if (hp > 0.72 && ps.decoy && !ps.decoySpoken) {
+          ps.decoySpoken = true;
+          ps.decoy.bubble = 'Hú hồn!!';
+          ps.decoy.bubbleT = 1.1;
+          stage.setStatus('Suýt nữa bắt nhầm! UFO đổi hướng...');
+        }
+
+        if (ps.elapsed - ps.lastScan > 300) {
+          ps.lastScan = ps.elapsed;
+          if (ps.audio) ps.audio.scan();
+        }
+      } else if (p < 0.66) {
+        // Phase 2: Lock straight onto exact backend winner!
+        hunting = true;
+        const lp = (p - 0.52) / 0.14;
+        ufo.x = S.lerp(ufo.x, ps.target.x, Math.min(1, dt * 14));
+        ufo.y = S.lerp(ufo.y, baseY + 10, Math.min(1, dt * 10));
+        ufo.tilt = S.lerp(ufo.tilt, 0, dt * 10);
+        ufo.beam = 1;
+        ufo.targetY = ps.target.y;
+        if (!ps.lockedAnnounced && lp > 0.35) {
+          ps.lockedAnnounced = true;
+          ps.target.bubble = 'Á cứu em!!';
+          ps.target.bubbleT = 2.0;
+          stage.setStatus('Đã khóa mục tiêu! Tia hút kích hoạt!');
+          if (ps.audio) ps.audio.beam();
+        }
+      } else {
+        // Phase 3: Abduct target into UFO!
+        const ap = S.easeInOutCubic((p - 0.66) / 0.34);
+        ufo.x = S.lerp(ufo.x, ps.lockX, dt * 12);
+        ufo.y = baseY + Math.sin(t * 9) * 3;
+        ufo.tilt = 0;
+        ufo.beam = ap < 0.94 ? 1 : 1 - (ap - 0.94) / 0.06;
+        ufo.targetY = ps.lockY;
+
+        ps.target.abducted = ap;
+        ps.target.x = ps.lockX + Math.sin(ap * Math.PI * 5) * 10 * (1 - ap);
+        ps.target.y = S.lerp(ps.lockY, ufo.y + 12, ap);
+        ps.target.rot = ap * Math.PI * 3.5;
+        ps.target.alpha = ap > 0.88 ? 1 - (ap - 0.88) / 0.12 : 1;
+
+        if (p >= 1 && !ps.done) {
+          ps.done = true;
+          ufo.beam = 0;
+          particles.burst(ufo.x, ufo.y + 10, 32);
+          stage.setStatus(`Đã bắt được: ${ps.winner.label}!`);
+          ps.resolve();
+        }
+      }
+    }
+
+    // Update all roaming kids
+    const minY = H * 0.53;
+    const maxY = Math.max(minY + 20, H - 16);
+    const minX = 38;
+    const maxX = Math.max(minX + 20, W - 38);
+
+    for (const k of kids) {
+      if (k.bubbleT > 0) {
+        k.bubbleT -= dt;
+        if (k.bubbleT <= 0) k.bubble = '';
+      }
+
+      if (playState && k === playState.target && playState.elapsed / playState.durationMs >= 0.55) {
+        if (!playState.lockX) {
+          playState.lockX = k.x;
+          playState.lockY = k.y;
+        }
+        continue;
+      }
+
+      // Kids panic & flee when UFO searchlight passes nearby!
+      const underBeam = playState && Math.abs(k.x - ufo.x) < 95;
+      k.panic = Boolean(underBeam);
+
+      if (underBeam) {
+        const dir = k.x < ufo.x ? -1 : 1;
+        k.x = S.clamp(k.x + dir * k.spd * 2.1 * dt, minX, maxX);
+        k.flip = dir;
+        k.walkT += dt * 16;
+        if (!k.bubble && Math.random() < 0.02) {
+          k.bubble = Math.random() < 0.5 ? 'Chạy đi!' : 'Á UFO!';
+          k.bubbleT = 0.8;
+        }
+      } else if (k.wait > 0) {
+        k.wait -= dt;
+      } else {
+        const dx = k.tx - k.x;
+        const dy = k.ty - k.y;
+        const dist = Math.hypot(dx, dy);
+        const step = k.spd * dt;
+        if (dist <= step) {
+          k.x = k.tx;
+          k.y = k.ty;
+          k.wait = S.rnd(0.25, 1.3);
+          k.tx = S.rnd(minX, maxX);
+          k.ty = S.rnd(minY, maxY);
+        } else {
+          k.x += (dx / dist) * step;
+          k.y += (dy / dist) * step;
+          k.flip = dx < 0 ? -1 : 1;
+          k.walkT += dt * 10;
+        }
+      }
+    }
+
+    // Depth-sort kids by Y so foreground overlaps background naturally
+    const sorted = kids.slice().sort((a, b) => a.y - b.y);
+    for (const k of sorted) {
+      if (k.alpha <= 0.01) continue;
+      const isTarget = Boolean(playState && k === playState.target);
+      const isNearBeam = playState && Math.abs(k.x - ufo.x) < 85;
+      const moving = k.wait <= 0 || k.panic;
+      const pose = k.panic || k.abducted > 0 ? 3 : moving ? (Math.floor(k.walkT) % 2 === 0 ? 1 : 2) : 0;
+      const kScale = scale * (1 - k.abducted * 0.55);
+
+      S.drawKid(ctx, k.item, k.x, k.y, {
+        scale: kScale,
+        flip: k.flip,
+        pose,
+        rot: k.rot,
+        alpha: k.alpha,
+        shadow: k.abducted === 0,
+        highlight: isTarget && playState.elapsed / playState.durationMs > 0.52,
+        showTag: S.shouldShowCrowdTag(k.idx, totalCount, isTarget || isNearBeam),
+        bubble: k.bubble,
+      });
+    }
+
+    drawUFOSaucer(ctx, ufo, H, t, hunting);
+  }
+
+  function init(stageEl, ctx) {
+    buildScene(stageEl, ctx.items);
+  }
+
+  function play(winner, ctx) {
+    // Rebuild cleanly if previous winner was abducted or list changed
+    const hasWinner = kids.some((k) => k.item.id === winner.id && k.alpha === 1);
+    if (!stage || !hasWinner || kids.length !== Math.min(240, (ctx.items || []).length)) {
+      let pool = (ctx.items || []).slice(0, 240);
+      if (!pool.some((x) => x.id === winner.id)) {
+        if (pool.length >= 240) pool[pool.length - 1] = winner;
+        else pool.push(winner);
+      }
+      buildScene(stageHost, pool);
+    }
+
+    const target = kids.find((k) => k.item.id === winner.id) || kids[0];
+    target.item = winner;
+    const others = kids.filter((k) => k !== target);
+    const decoy = others.length > 0 ? others[Math.floor(Math.random() * others.length)] : null;
+
+    stage.setStatus('UFO bật đèn pha săn tìm học sinh!');
+
+    return new Promise((resolve) => {
+      playState = {
+        winner,
+        target,
+        decoy,
+        elapsed: 0,
+        durationMs: Math.max(2000, ctx.durationMs || 4500),
+        audio: ctx.audio,
+        lastScan: 0,
+        lockX: 0,
+        lockY: 0,
+        done: false,
+        resolve,
+      };
+    });
+  }
+
+  window.GameEngine.register('ufo', { init, play, destroy });
+})();

@@ -1,0 +1,6 @@
+{
+  "version": "1.1.0",
+  "publishedAt": "2026-12-10",
+  "notes": "Phiên bản phát hành chính thức v1.1.0:\n- 10 trò chơi hoạt hình 60 FPS hỗ trợ lớp 200+ học sinh\n- Chạy ngầm ở khay hệ thống (System Tray) & khởi động cùng Windows 10/11\n- Tự động sao lưu bảo vệ dữ liệu lớp học",
+  "downloadUrl": "https://github.com/tuankhangtagiare-collab/goiten/releases/latest/download/GoiHocSinh-Setup.exe"
+}

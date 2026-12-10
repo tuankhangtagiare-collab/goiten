@@ -1,0 +1,21 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "GoiHocSinh",
+  "outputfilename": "GoiHocSinh",
+  "frontend:install": "",
+  "frontend:build": "",
+  "frontend:dev:watcher": "",
+  "frontend:dev:serverUrl": "",
+  "wailsjsdir": "./frontend/src",
+  "author": {
+    "name": "Goi Hoc Sinh",
+    "email": "teacher@goihocsinh.local"
+  },
+  "info": {
+    "companyName": "Goi Hoc Sinh",
+    "productName": "Gọi Học Sinh - Classroom Random Picker",
+    "productVersion": "1.0.0",
+    "copyright": "Copyright (c) 2026 Goi Hoc Sinh",
+    "comments": "Ứng dụng gọi học sinh ngẫu nhiên dành cho giáo viên"
+  }
+}
