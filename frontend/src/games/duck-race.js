@@ -289,26 +289,31 @@
       }
     }
 
-    // Draw ducks sorted by Y
-    const sorted = ducks.slice().sort((a, b) => a.y - b.y);
-    for (const d of sorted) {
-      // Water wake V-ripple
-      ctx.strokeStyle = d.turbo ? '#FEF08A' : 'rgba(255, 255, 255, 0.65)';
-      ctx.lineWidth = d.turbo ? 3 : 2;
-      ctx.beginPath();
-      ctx.moveTo(d.x - 24 * scale, d.y + 10 * scale);
-      ctx.lineTo(d.x - 4 * scale, d.y + 13 * scale);
-      ctx.stroke();
-
-      const sp = getDuckSprite(d.bucket, d.turbo);
-      ctx.drawImage(sp, d.x - 34 * scale, d.y - 34 * scale, 76 * scale, 64 * scale);
-
+    // Draw ducks sorted in-place by Y; non-overlapping smart labels with priority for winner & leader!
+    ducks.sort((a, b) => a.y - b.y);
+    // Reserve label slots for winner & leader first so they NEVER get occluded
+    const drawOneDuck = (d, drawTagPass) => {
       const isLeader = leader === d && Boolean(playState);
-      if (S.shouldShowCrowdTag(d.idx, total, d.isWinner || isLeader)) {
-        const tag = S.getTagSprite(d.item.label, (d.isWinner && d.turbo) || isLeader ? 1 : 0);
-        ctx.drawImage(tag, d.x - tag.width / 2, d.y - 36 * scale - tag.height);
+      const isPri = d.isWinner || isLeader;
+      if (!drawTagPass) {
+        ctx.strokeStyle = d.turbo ? '#FEF08A' : 'rgba(255, 255, 255, 0.65)';
+        ctx.lineWidth = d.turbo ? 3 : 2;
+        ctx.beginPath();
+        ctx.moveTo(d.x - 24 * scale, d.y + 10 * scale);
+        ctx.lineTo(d.x - 4 * scale, d.y + 13 * scale);
+        ctx.stroke();
+
+        const sp = getDuckSprite(d.bucket, d.turbo);
+        ctx.drawImage(sp, d.x - 34 * scale, d.y - 34 * scale, 76 * scale, 64 * scale);
+      } else {
+        const hi = (d.isWinner && d.turbo) || isLeader;
+        const tag = S.getTagSprite(d.item.label, hi ? 1 : 0);
+        S.drawSmartTag(ctx, d.item.id, d.item.label, d.x, d.y - 36 * scale - tag.height, hi ? 1 : 0, isPri);
       }
-    }
+    };
+    for (const d of ducks) drawOneDuck(d, false);
+    for (const d of ducks) if (d.isWinner || d === leader) drawOneDuck(d, true);
+    for (const d of ducks) if (!d.isWinner && d !== leader) drawOneDuck(d, true);
   }
 
   function init(stageEl, ctx) {
@@ -316,12 +321,25 @@
   }
 
   function play(winner, ctx) {
-    let pool = (ctx.items || []).slice(0, 240);
-    if (!pool.some((x) => x.id === winner.id)) {
-      if (pool.length >= 240) pool[pool.length - 1] = winner;
-      else pool.push(winner);
+    if (!stage || ducks.length === 0) {
+      let pool = (ctx.items || []).slice(0, 240);
+      if (!pool.some((x) => x.id === winner.id)) {
+        if (pool.length >= 240) pool[pool.length - 1] = winner;
+        else pool.push(winner);
+      }
+      buildScene(stageHost, pool);
+    } else {
+      // Seamless zero-rebuild race restart on existing canvas!
+      particles.clear();
+      ducks.forEach((d, i) => {
+        d.isWinner = false;
+        d.turbo = false;
+        d.finalRatio = 0.55 + (((i + Math.floor(Math.random() * 17)) * 37) % 36) * 0.01;
+      });
+      if (!ducks.some((d) => d.item.id === winner.id)) {
+        ducks[ducks.length - 1].item = winner;
+      }
     }
-    buildScene(stageHost, pool);
 
     const winDuck = ducks.find((d) => d.item.id === winner.id) || ducks[0];
     winDuck.item = winner;

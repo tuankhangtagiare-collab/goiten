@@ -217,12 +217,12 @@
     ctx.arc(2.2 * scale, 1.5 * scale, 1.1 * scale, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.restore();
+
     if (showTag) {
       const tag = S.getTagSprite(r.item.label, highlight ? 1 : 0);
-      ctx.drawImage(tag, -tag.width / 2, -36 * scale - tag.height);
+      S.drawSmartTag(ctx, r.item.id, r.item.label, r.x, r.y - 36 * scale - tag.height, highlight ? 1 : 0, highlight);
     }
-
-    ctx.restore();
   }
 
   function updateAndDrawRockets(ctx, W, H, dt, t, scale, total) {
@@ -293,15 +293,20 @@
       }
     }
 
-    // Draw non-winners first, winner on top
+    // Draw winner & leader first in label collision priority, while keeping winner rocket visually on top
+    const winRk = rockets.find((r) => r.isWinner);
+    for (const r of rockets) {
+      if (r.isWinner) continue;
+      drawCartoonRocket(ctx, r, scale, t, false, false);
+    }
+    if (winRk) {
+      drawCartoonRocket(ctx, winRk, Math.max(scale, 0.88), t, true, Boolean(playState));
+    }
     for (const r of rockets) {
       if (r.isWinner) continue;
       const isLead = leader === r && Boolean(playState);
-      drawCartoonRocket(ctx, r, scale, t, S.shouldShowCrowdTag(r.idx, total, isLead), isLead);
-    }
-    const winRk = rockets.find((r) => r.isWinner);
-    if (winRk) {
-      drawCartoonRocket(ctx, winRk, Math.max(scale, 0.88), t, true, Boolean(playState));
+      const tag = S.getTagSprite(r.item.label, isLead ? 1 : 0);
+      S.drawSmartTag(ctx, r.item.id, r.item.label, r.x, r.y - 36 * scale - tag.height, isLead ? 1 : 0, isLead);
     }
   }
 
@@ -310,12 +315,25 @@
   }
 
   function play(winner, ctx) {
-    let pool = (ctx.items || []).slice(0, 240);
-    if (!pool.some((x) => x.id === winner.id)) {
-      if (pool.length >= 240) pool[pool.length - 1] = winner;
-      else pool.push(winner);
+    if (!stage || rockets.length === 0) {
+      let pool = (ctx.items || []).slice(0, 240);
+      if (!pool.some((x) => x.id === winner.id)) {
+        if (pool.length >= 240) pool[pool.length - 1] = winner;
+        else pool.push(winner);
+      }
+      buildScene(stageHost, pool);
+    } else {
+      particles.clear();
+      rockets.forEach((r, i) => {
+        r.isWinner = false;
+        r.firing = false;
+        r.turbo = false;
+        r.finalRatio = 0.42 + (((i + Math.floor(Math.random() * 13)) * 29) % 44) * 0.01;
+      });
+      if (!rockets.some((r) => r.item.id === winner.id)) {
+        rockets[rockets.length - 1].item = winner;
+      }
     }
-    buildScene(stageHost, pool);
 
     const winRk = rockets.find((r) => r.item.id === winner.id) || rockets[0];
     winRk.item = winner;

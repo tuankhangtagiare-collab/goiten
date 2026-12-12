@@ -13,6 +13,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows/registry"
+
+	"goi-hoc-sinh/internal/winintegration"
 )
 
 var (
@@ -93,13 +95,8 @@ func main() {
 	// 3. Remove Windows Control Panel / Settings Installed Apps Uninstall entry
 	_ = registry.DeleteKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Uninstall\GoiHocSinh`)
 
-	// 4. Remove Desktop & Start Menu Shortcuts
-	if home, err := os.UserHomeDir(); err == nil {
-		_ = os.Remove(filepath.Join(home, "Desktop", "Gọi Học Sinh.lnk"))
-	}
-	if appData := os.Getenv("APPDATA"); appData != "" {
-		_ = os.Remove(filepath.Join(appData, `Microsoft\Windows\Start Menu\Programs`, "Gọi Học Sinh.lnk"))
-	}
+	// 4. Remove Desktop, Start Menu, and Taskbar Shortcuts (OneDrive-aware)
+	winintegration.RemoveAllShortcuts()
 
 	// 5. Optionally delete user data directory if user explicitly chose No
 	if !keepData {

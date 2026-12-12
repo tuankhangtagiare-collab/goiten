@@ -146,8 +146,8 @@
     if (!playState) {
       for (const c of cards) {
         const p = gridXY(c.idx, W, H);
-        c.x = S.lerp(c.x, p.x, Math.min(1, dt * 10));
-        c.y = S.lerp(c.y, p.y, Math.min(1, dt * 10));
+        c.x = S.damp(c.x, p.x, 12, dt);
+        c.y = S.damp(c.y, p.y, 12, dt);
       }
     } else {
       const ps = playState;
@@ -185,18 +185,17 @@
         }
         cards.forEach((c) => {
           const gx = gridXY(c.idx, W, H);
-          c.x = S.lerp(c.x, gx.x, Math.min(1, dt * 14));
-          c.y = S.lerp(c.y, gx.y - (c.hi ? 12 : 0), Math.min(1, dt * 14));
+          c.x = S.damp(c.x, gx.x, 16, dt);
+          c.y = S.damp(c.y, gx.y - (c.hi ? 12 : 0), 16, dt);
         });
       } else {
-        // Phase 3: Winning card glides center-stage, scales up & flips 3D!
         const fp = S.clamp((p - 0.72) / 0.22, 0, 1);
         cards.forEach((c) => {
           c.dim = c !== ps.winCard;
           c.hi = c === ps.winCard;
         });
-        ps.winCard.x = S.lerp(ps.winCard.x, W * 0.5, Math.min(1, dt * 12));
-        ps.winCard.y = S.lerp(ps.winCard.y, H * 0.5, Math.min(1, dt * 12));
+        ps.winCard.x = S.damp(ps.winCard.x, W * 0.5, 14, dt);
+        ps.winCard.y = S.damp(ps.winCard.y, H * 0.5, 14, dt);
         ps.winCard.scale = S.lerp(1, 1.48, S.easeOutCubic(fp));
         ps.winCard.flipProg = S.easeInOutCubic(fp);
 
@@ -227,7 +226,17 @@
   }
 
   function play(winner, ctx) {
-    buildScene(stageHost);
+    if (!stage || cards.length === 0) {
+      buildScene(stageHost);
+    } else {
+      particles.clear();
+      cards.forEach((c) => {
+        c.scale = 1;
+        c.flipProg = 0;
+        c.hi = false;
+        c.dim = false;
+      });
+    }
     const winCard = cards[S.hash(winner.id) % cards.length];
     stage.setStatus('Vòng xoáy ma thuật đang tráo bài...');
 

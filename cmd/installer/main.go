@@ -17,11 +17,10 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/go-ole/go-ole"
-	"github.com/go-ole/go-ole/oleutil"
 	"golang.org/x/sys/windows/registry"
 
 	"goi-hoc-sinh/internal/models"
+	"goi-hoc-sinh/internal/winintegration"
 )
 
 // Embedded compressed binaries populated by scripts/build.ps1 prior to building installer
@@ -199,37 +198,6 @@ func gunzipToFile(gzBytes []byte, destPath string) error {
 	return f.Close()
 }
 
-func createShortcut(lnkPath, targetExe, workDir, iconPath, desc string) error {
-	_ = ole.CoInitializeEx(0, ole.COINIT_APARTMENTTHREADED)
-	defer ole.CoUninitialize()
-
-	unknown, err := oleutil.CreateObject("WScript.Shell")
-	if err != nil {
-		return err
-	}
-	defer unknown.Release()
-
-	wshell, err := unknown.QueryInterface(ole.IID_IDispatch)
-	if err != nil {
-		return err
-	}
-	defer wshell.Release()
-
-	cs, err := oleutil.CallMethod(wshell, "CreateShortcut", lnkPath)
-	if err != nil {
-		return err
-	}
-	idispatch := cs.ToIDispatch()
-	defer idispatch.Release()
-
-	_, _ = oleutil.PutProperty(idispatch, "TargetPath", targetExe)
-	_, _ = oleutil.PutProperty(idispatch, "WorkingDirectory", workDir)
-	_, _ = oleutil.PutProperty(idispatch, "IconLocation", iconPath)
-	_, _ = oleutil.PutProperty(idispatch, "Description", desc)
-	_, err = oleutil.CallMethod(idispatch, "Save")
-	return err
-}
-
 func closeRunningInstance() {
 	quitStr := u16("WM_GOIHOCSINH_QUIT_APP")
 	quitMsg, _, _ := procRegWinMsgW.Call(uintptr(unsafe.Pointer(quitStr)))
@@ -299,22 +267,9 @@ func performInstall(optDesktop, optStartMenu, optStartup, optLaunch bool, setSta
 		_ = rk.Close()
 	}
 
-	// Create Desktop & Start Menu Shortcuts
-	setStatus("Đang tạo lối tắt ứng dụng...")
-	if optDesktop {
-		if home, err := os.UserHomeDir(); err == nil {
-			lnk := filepath.Join(home, "Desktop", "Gọi Học Sinh.lnk")
-			_ = createShortcut(lnk, appExePath, installDir, appExePath+",0", "Gọi Học Sinh – Classroom Random Picker")
-		}
-	}
-	if optStartMenu {
-		if appData := os.Getenv("APPDATA"); appData != "" {
-			dir := filepath.Join(appData, `Microsoft\Windows\Start Menu\Programs`)
-			_ = os.MkdirAll(dir, 0o755)
-			lnk := filepath.Join(dir, "Gọi Học Sinh.lnk")
-			_ = createShortcut(lnk, appExePath, installDir, appExePath+",0", "Gọi Học Sinh – Classroom Random Picker")
-		}
-	}
+	// Create OneDrive-aware Desktop & Start Menu Shortcuts + attempt Windows Taskbar Pin
+	setStatus("Đang tạo biểu tượng Desktop & ghim thanh Taskbar...")
+	_, _ = winintegration.CreateShortcutsAndTryPinTaskbar(appExePath, optDesktop, optStartMenu, true)
 
 	setStatus("Cài đặt hoàn tất!")
 	if optLaunch {
@@ -341,8 +296,8 @@ func installerWndProc(hwnd uintptr, uMsg uint32, wParam, lParam uintptr) uintptr
 		setFont(lblSub, hFontSub)
 
 		hwndChkDesktop, _, _ = procCreateWinExW.Call(0, uintptr(unsafe.Pointer(clsButton)),
-			uintptr(unsafe.Pointer(u16("Tạo biểu tượng Gọi Học Sinh ngoài màn hình Desktop"))),
-			wsChild|wsVisible|wsTabStop|bsAutoCheckBox, 32, 116, 440, 26, hwnd, idChkDesktop, hInst, 0)
+			uintptr(unsafe.Pointer(u16("Tạo biểu tượng ngoài màn hình Desktop & Ghim thanh Taskbar"))),
+			wsChild|wsVisible|wsTabStop|bsAutoCheckBox, 32, 116, 455, 26, hwnd, idChkDesktop, hInst, 0)
 		setFont(hwndChkDesktop, hFontNormal)
 		procSendMsgW.Call(hwndChkDesktop, bmSetCheck, bstChecked, 0)
 

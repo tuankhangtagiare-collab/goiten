@@ -14,7 +14,7 @@ body {
   background-color: var(--color-bg);
   color: var(--color-fg);
   font-family: var(--font-body);
-  font-size: 15px;
+  font-size: 14.5px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   user-select: none;
@@ -59,41 +59,56 @@ h1, h2, h3, h4 {
   overflow-wrap: anywhere;
 }
 
-/* App Shell */
+/* App Shell — Reserves 60px for the slim dock so expanding sidebar NEVER shifts or lags the Canvas! */
 .app-shell {
   display: flex;
   height: 100vh;
   width: 100vw;
+  padding-left: 60px;
   overflow: hidden;
   background: var(--color-bg);
 }
 
-/* Sidebar */
+/* Auto-Hide Sliding Sidebar Dock (60px collapsed -> glides out to 238px on hover) */
 .sidebar {
-  width: var(--sidebar-width);
-  flex-shrink: 0;
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 60px;
   background: var(--color-surface);
   border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
-  padding: 18px 14px;
-  gap: 18px;
-  transition: width var(--duration-normal) var(--ease-out), opacity var(--duration-normal);
-  z-index: 20;
+  padding: 14px 8px;
+  gap: 14px;
+  overflow: hidden;
+  z-index: 60;
+  transition: width 210ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 210ms ease;
+}
+
+.sidebar:hover,
+.sidebar:focus-within {
+  width: 238px;
+  padding: 14px 12px;
+  box-shadow: 12px 0 36px rgba(15, 23, 42, 0.14);
 }
 
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 6px 8px 12px;
+  gap: 11px;
+  padding: 4px 6px 12px;
   border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
 }
 
 .brand-mark {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
 }
 
@@ -101,11 +116,22 @@ h1, h2, h3, h4 {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  opacity: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
+  transition: opacity 160ms ease, transform 180ms ease;
+}
+
+.sidebar:hover .brand-text,
+.sidebar:focus-within .brand-text {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
 }
 
 .brand-title {
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--color-primary);
   line-height: 1.2;
@@ -118,15 +144,14 @@ h1, h2, h3, h4 {
   border-radius: 999px;
   background: var(--color-accent-soft);
   color: var(--color-accent);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
 }
 
 .brand-sub {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--color-fg-muted);
-  letter-spacing: 0.02em;
 }
 
 .sidebar-nav {
@@ -137,18 +162,19 @@ h1, h2, h3, h4 {
 }
 
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
+  min-height: 42px;
+  padding: 9px 11px;
+  border-radius: 11px;
   color: var(--color-fg-secondary);
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
-  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease, transform var(--duration-fast) ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .nav-item:hover {
@@ -157,7 +183,6 @@ h1, h2, h3, h4 {
 }
 
 .nav-item.is-active {
-  position: relative;
   background: var(--color-accent-soft);
   color: var(--color-accent);
   font-weight: 600;
@@ -178,50 +203,76 @@ h1, h2, h3, h4 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   flex-shrink: 0;
 }
 
+.nav-label {
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: opacity 150ms ease, transform 170ms ease;
+}
+
+.sidebar:hover .nav-label,
+.sidebar:focus-within .nav-label {
+  opacity: 1;
+  transform: translateX(0);
+}
+
 .sidebar-footer {
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid var(--color-border);
+  overflow: hidden;
 }
 
 .sidebar-credit {
   text-align: center;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--color-fg-muted);
-  letter-spacing: 0.01em;
-  margin-bottom: 10px;
+  white-space: nowrap;
+  margin-bottom: 8px;
+  opacity: 0;
+  height: 0;
+  transition: opacity 150ms ease, height 150ms ease;
+}
+
+.sidebar:hover .sidebar-credit,
+.sidebar:focus-within .sidebar-credit {
+  opacity: 1;
+  height: 18px;
 }
 
 .btn-sidebar-present {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 9px;
+  justify-content: flex-start;
+  gap: 11px;
   width: 100%;
-  min-height: 44px;
-  padding: 10px 14px;
-  border-radius: var(--radius-md);
+  min-height: 42px;
+  padding: 9px 11px;
+  border-radius: 11px;
   background: var(--color-primary);
   color: var(--color-on-primary);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   white-space: nowrap;
-  box-shadow: var(--shadow-xs);
-  transition: background-color var(--duration-fast) ease, transform var(--duration-fast) ease;
+  transition: background-color 150ms ease;
+}
+
+.btn-sidebar-present span:last-child {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.sidebar:hover .btn-sidebar-present span:last-child,
+.sidebar:focus-within .btn-sidebar-present span:last-child {
+  opacity: 1;
 }
 
 .btn-sidebar-present:hover {
   background: var(--color-primary-hover);
-  transform: translateY(-1px);
-}
-
-.btn-sidebar-present:active {
-  transform: translateY(0);
 }
 
 /* Main Column & Content */
@@ -239,7 +290,7 @@ h1, h2, h3, h4 {
   min-width: 0;
   overflow-y: auto;
   overflow-x: clip;
-  padding: 22px 28px;
+  padding: 14px 18px;
 }
 
 /* Update Available Top Banner */
@@ -249,11 +300,10 @@ h1, h2, h3, h4 {
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
-  padding: 10px 24px;
+  padding: 9px 20px;
   background: linear-gradient(90deg, #1E3A5F 0%, #2563EB 100%);
   color: #FFFFFF;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
-  font-size: 13.5px;
+  font-size: 13px;
   z-index: 25;
 }
 
@@ -267,12 +317,11 @@ h1, h2, h3, h4 {
 .update-banner-badge {
   background: #10B981;
   color: #FFFFFF;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   padding: 2px 9px;
   border-radius: 999px;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .update-banner-actions {
@@ -285,11 +334,10 @@ h1, h2, h3, h4 {
   background: #FFFFFF;
   color: #1E3A5F;
   font-weight: 700;
-  font-size: 13px;
-  min-height: 32px;
-  padding: 0 14px;
+  font-size: 12.5px;
+  min-height: 30px;
+  padding: 0 13px;
   border-radius: 8px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
 }
 
 .btn-update-now:hover {
@@ -298,41 +346,41 @@ h1, h2, h3, h4 {
 }
 
 .btn-update-skip {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   color: #FFFFFF;
   font-weight: 600;
-  font-size: 12.5px;
-  min-height: 32px;
-  padding: 0 12px;
+  font-size: 12px;
+  min-height: 30px;
+  padding: 0 11px;
   border-radius: 8px;
 }
 
-.btn-update-skip:hover {
-  background: rgba(255, 255, 255, 0.24);
+/* Presentation Fullscreen & Mini PowerPoint Modes */
+.app-shell.is-presentation,
+.app-shell.is-mini {
+  padding-left: 0;
 }
 
-/* Presentation / Fullscreen Mode */
-.app-shell.is-presentation .sidebar {
-  display: none;
+.app-shell.is-presentation .sidebar,
+.app-shell.is-mini .sidebar,
+.app-shell.is-mini .update-banner {
+  display: none !important;
 }
 
 .app-shell.is-presentation .main-content {
-  padding: 14px 20px;
-  background: var(--color-bg);
+  padding: 10px 14px;
 }
 
-.app-shell.is-presentation .picker-layout {
-  height: calc(100vh - 28px);
-}
-
-.app-shell.is-presentation .stage-wrapper {
-  min-height: 68vh;
+.app-shell.is-mini .main-content {
+  padding: 8px;
+  overflow: hidden;
+  background: #0F172A;
 }
 
 /* Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -342,10 +390,6 @@ h1, h2, h3, h4 {
 ::-webkit-scrollbar-thumb {
   background: var(--color-border-strong);
   border-radius: var(--radius-full);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-fg-muted);
 }
 
 .hidden {

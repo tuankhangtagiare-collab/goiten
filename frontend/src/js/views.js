@@ -11,6 +11,52 @@ window.Views = (function () {
     return st.classes.find((c) => c.id === st.selectedClassId) || st.classes[0] || null;
   }
 
+  let classroomTimerId = null;
+
+  function formatTimer(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function startClassroomTimer(seconds) {
+    if (classroomTimerId) clearInterval(classroomTimerId);
+    const st = window.AppState;
+    st.timerSeconds = seconds;
+    st.timerRunning = seconds > 0;
+    updateTimerPillDOM();
+    if (seconds <= 0) return;
+
+    classroomTimerId = setInterval(() => {
+      st.timerSeconds = Math.max(0, st.timerSeconds - 1);
+      updateTimerPillDOM();
+      if (st.timerSeconds <= 5 && st.timerSeconds > 0) {
+        window.SoundFX.tick();
+      }
+      if (st.timerSeconds === 0) {
+        clearInterval(classroomTimerId);
+        classroomTimerId = null;
+        st.timerRunning = false;
+        window.SoundFX.fanfare();
+        toast('Hết thời gian đếm ngược!', 'warning');
+      }
+    }, 1000);
+  }
+
+  function updateTimerPillDOM() {
+    const pill = document.getElementById('stageTimerPill');
+    const digits = document.getElementById('stageTimerDigits');
+    const st = window.AppState;
+    if (!pill || !digits) return;
+    if (!st.timerRunning && st.timerSeconds <= 0) {
+      pill.classList.add('hidden');
+      return;
+    }
+    pill.classList.remove('hidden');
+    pill.classList.toggle('is-urgent', st.timerSeconds <= 10);
+    digits.textContent = formatTimer(st.timerSeconds);
+  }
+
   function getManagedClass() {
     const st = window.AppState;
     return st.classes.find((c) => c.id === st.manageClassId) || st.classes[0] || null;
@@ -211,30 +257,152 @@ window.Views = (function () {
     const availableCandidates =
       st.mode === 'no_repeat' ? candidates.filter((c) => !usedSet.has(c.id)) : candidates;
 
+    // Compact Floating PowerPoint Overlay Mode (420x236 Always-On-Top over PowerPoint Slideshow!)
+    if (st.isMiniMode) {
+      const titleText = isNumber
+        ? `Số ${st.rangeMin}–${st.rangeMax}`
+        : selectedClass
+        ? selectedClass.name
+        : 'Chưa chọn lớp';
+      const curWinnerText = st.lastPick
+        ? isNumber
+          ? `Số ${st.lastPick.winner.label}`
+          : st.lastPick.winner.label
+        : 'Sẵn sàng gọi!';
+
+      container.innerHTML = `
+        <div class="mini-widget">
+          <div class="mini-top">
+            <span style="font-weight:700;color:#BAE6FD;">${esc(titleText)} · Còn ${status.remaining}/${status.total}</span>
+            <div style="display:flex;gap:5px;">
+              <button class="btn btn-secondary btn-sm" id="miniSwitchTV" style="min-height:26px;padding:0 8px;font-size:11.5px;" type="button" title="Chuyển giữa màn Laptop và TV/Máy chiếu">
+                ${svg('tv', 13)} Đổi màn TV
+              </button>
+              <button class="btn btn-secondary btn-sm" id="miniExpandFull" style="min-height:26px;padding:0 8px;font-size:11.5px;" type="button" title="Mở rộng lại sân khấu 10 trò chơi">
+                ${svg('maximize', 13)} Mở rộng
+              </button>
+            </div>
+          </div>
+
+          <div class="mini-result-box">
+            <div class="mini-result-name" id="miniResultName">${esc(curWinnerText)}</div>
+            <div class="mini-result-sub" id="miniResultSub">Đang nổi trên PowerPoint — học sinh xem trực tiếp</div>
+          </div>
+
+          <div class="mini-bottom">
+            <button class="btn btn-mint" id="miniBtnPick" style="flex:1;min-height:36px;font-size:14px;font-weight:800;" type="button" ${candidates.length === 0 ? 'disabled' : ''}>
+              ${svg('play', 15)} Gọi Ngay (Space)
+            </button>
+            <button class="btn btn-secondary btn-sm" id="miniBtnSkip" style="min-height:36px;" type="button" ${!st.lastPick ? 'disabled' : ''} title="Bỏ qua kết quả này">Bỏ qua</button>
+            <button class="btn btn-secondary btn-sm" id="miniBtnReset" style="min-height:36px;" type="button" title="Đặt lại lượt">${svg('refresh', 14)}</button>
+          </div>
+        </div>
+      `;
+
+      const doMiniPick = async () => {
+        if (st.isPicking || candidates.length === 0) return;
+        st.isPicking = true;
+        const nameEl = container.querySelector('#miniResultName');
+        const subEl = container.querySelector('#miniResultSub');
+        const btn = container.querySelector('#miniBtnPick');
+        if (btn) btn.disabled = true;
+
+        try {
+          const res = await window.API.pick({
+            targetType,
+            classId: isNumber ? '' : st.selectedClassId,
+            rangeMin: st.rangeMin,
+            rangeMax: st.rangeMax,
+            mode: st.mode,
+            gameId: st.selectedGameId,
+          });
+          st.lastPick = res;
+
+          // Smooth 950ms slot-roll suspense before revealing exact backend winner
+          const pool = res.candidates && res.candidates.length ? res.candidates : candidates;
+          for (let i = 0; i < 12; i++) {
+            const fake = pool[(i * 7 + Date.now()) % pool.length];
+            if (nameEl) nameEl.textContent = isNumber ? `Số ${fake.label}` : fake.label;
+            window.SoundFX.tick();
+            await new Promise((r) => setTimeout(r, 55 + i * 10));
+          }
+
+          if (nameEl) nameEl.textContent = isNumber ? `Số ${res.winner.label}` : res.winner.label;
+          if (subEl) subEl.textContent = `Đã gọi ${res.usedCount}/${res.totalCount} · Còn lại ${res.remaining}`;
+          window.SoundFX.fanfare();
+
+          if (res.historyEntry) {
+            st.history = [res.historyEntry, ...(st.history || [])].slice(0, 50);
+            st.historyCount = (st.historyCount || 0) + 1;
+          }
+          renderPicker(container, targetType);
+        } catch (err) {
+          const msg = String(err && err.message ? err.message : err);
+          if (subEl) subEl.textContent = msg;
+        } finally {
+          st.isPicking = false;
+          if (btn) btn.disabled = false;
+        }
+      };
+
+      container.querySelector('#miniBtnPick').addEventListener('click', doMiniPick);
+      window.App.triggerCurrentPick = doMiniPick;
+
+      container.querySelector('#miniSwitchTV').addEventListener('click', async () => {
+        try {
+          const r = await window.API.toggleProjectorScreen();
+          st.onProjector = Boolean(r && r.onProjector);
+          await window.API.setMiniOverlayMode(true, st.onProjector);
+        } catch (_) {}
+      });
+
+      container.querySelector('#miniExpandFull').addEventListener('click', async () => {
+        st.isMiniMode = false;
+        document.getElementById('app').classList.remove('is-mini');
+        await window.API.setMiniOverlayMode(false, false);
+        renderPicker(container, targetType);
+      });
+
+      container.querySelector('#miniBtnSkip').addEventListener('click', async () => {
+        if (!st.lastPick) return;
+        const hid = st.lastPick.historyEntry ? st.lastPick.historyEntry.id : '';
+        await window.API.skipLastPick(st.lastPick.sessionKey, st.lastPick.winner.id, hid);
+        st.lastPick = null;
+        renderPicker(container, targetType);
+      });
+
+      container.querySelector('#miniBtnReset').addEventListener('click', async () => {
+        const key = status.sessionKey || (isNumber ? `number:${st.rangeMin}-${st.rangeMax}` : `class:${st.selectedClassId}`);
+        await window.API.resetSession(key);
+        st.lastPick = null;
+        renderPicker(container, targetType);
+      });
+      return;
+    }
+
     container.innerHTML = `
       <div class="picker-layout">
-        <!-- Top Toolbar -->
+        <!-- Compact Single-Row Header Toolbar -->
         <div class="picker-toolbar">
           <div class="toolbar-group">
             ${
               isNumber
                 ? `
-                  <label style="font-size:13.5px;font-weight:600;color:var(--color-fg-secondary);">Khoảng số:</label>
-                  <input type="number" class="input tabular-nums" id="numMin" value="${st.rangeMin}" min="1" max="2000" style="width:76px;min-height:36px;" aria-label="Số bắt đầu" />
-                  <span style="color:var(--color-fg-muted);font-weight:600;">đến</span>
-                  <input type="number" class="input tabular-nums" id="numMax" value="${st.rangeMax}" min="1" max="2000" style="width:84px;min-height:36px;" aria-label="Số kết thúc" />
-                  <div class="toolbar-group" style="gap:5px;">
-                    ${[30, 35, 45, 60, 100, 200]
+                  <label style="font-size:13px;font-weight:600;color:var(--color-fg-secondary);">Số:</label>
+                  <input type="number" class="input tabular-nums" id="numMin" value="${st.rangeMin}" min="1" max="2000" style="width:66px;min-height:33px;padding:4px 8px;" aria-label="Số bắt đầu" />
+                  <span style="color:var(--color-fg-muted);font-weight:600;">–</span>
+                  <input type="number" class="input tabular-nums" id="numMax" value="${st.rangeMax}" min="1" max="2000" style="width:74px;min-height:33px;padding:4px 8px;" aria-label="Số kết thúc" />
+                  <div class="toolbar-group" style="gap:4px;">
+                    ${[35, 45, 60, 100, 200]
                       .map(
                         (n) =>
-                          `<button class="btn btn-secondary btn-sm tabular-nums ${st.rangeMin === 1 && st.rangeMax === n ? 'btn-primary' : ''}" data-preset-num="${n}" type="button">1–${n}</button>`
+                          `<button class="btn btn-secondary btn-sm tabular-nums ${st.rangeMin === 1 && st.rangeMax === n ? 'btn-primary' : ''}" style="min-height:31px;padding:0 9px;" data-preset-num="${n}" type="button">1–${n}</button>`
                       )
                       .join('')}
                   </div>
                 `
                 : `
-                  <label for="pickerClassSelect" style="font-size:13.5px;font-weight:600;color:var(--color-fg-secondary);">Lớp:</label>
-                  <select id="pickerClassSelect" class="select" style="width:220px;min-height:36px;">
+                  <select id="pickerClassSelect" class="select" style="width:205px;min-height:34px;padding:4px 10px;font-weight:600;">
                     ${
                       st.classes.length === 0
                         ? '<option value="">-- Chưa có lớp nào --</option>'
@@ -248,28 +416,39 @@ window.Views = (function () {
                   </select>
                 `
             }
-          </div>
-
-          <div class="toolbar-group">
             <div class="segmented" role="group" aria-label="Chế độ gọi">
-              <button class="segmented-btn ${st.mode === 'no_repeat' ? 'is-active' : ''}" data-set-mode="no_repeat" type="button">Không trùng</button>
-              <button class="segmented-btn ${st.mode === 'allow_repeat' ? 'is-active' : ''}" data-set-mode="allow_repeat" type="button">Cho phép trùng</button>
+              <button class="segmented-btn ${st.mode === 'no_repeat' ? 'is-active' : ''}" style="min-height:30px;padding:0 10px;font-size:12.5px;" data-set-mode="no_repeat" type="button">Không trùng</button>
+              <button class="segmented-btn ${st.mode === 'allow_repeat' ? 'is-active' : ''}" style="min-height:30px;padding:0 10px;font-size:12.5px;" data-set-mode="allow_repeat" type="button">Trùng</button>
             </div>
             <span class="badge ${status.exhausted && st.mode === 'no_repeat' ? 'badge-warning' : 'badge-mint'} tabular-nums" id="sessionBadge">
               ${
                 st.mode === 'no_repeat'
-                  ? `Còn ${status.remaining} / ${status.total}`
-                  : `Tổng ${status.total} (Trùng lặp)`
+                  ? `Còn ${status.remaining}/${status.total}`
+                  : `Tổng ${status.total}`
               }
             </span>
+          </div>
+
+          <div class="toolbar-group">
+            <button class="btn btn-secondary btn-sm ${st.onProjector ? 'btn-tv-active' : ''}" id="btnSendToTV" type="button" title="Đưa sang màn hình TV / Máy chiếu hoặc nổi lên trên PowerPoint để cả lớp cùng thấy!">
+              ${svg('tv', 15)}
+              <span>${st.onProjector ? 'Đang chiếu TV / PPT' : 'Đưa lên TV / PPT'}</span>
+            </button>
+            <button class="btn btn-secondary btn-sm" id="btnMiniPPT" type="button" title="Thu gọn thành thanh nổi nhỏ góc màn hình đè lên slide PowerPoint">
+              ${svg('pip', 15)}
+              <span>Nổi trên PPT</span>
+            </button>
+            <button class="btn btn-secondary btn-sm" id="btnTeacherTools" type="button" title="Đồng hồ đếm ngược trả bài & Chia nhóm thảo luận">
+              ${svg('grid', 15)}
+              <span>Hỗ trợ GV</span>
+            </button>
             <button class="btn btn-secondary btn-sm" id="btnPresentationToggle" type="button" title="Toàn màn hình (F11)">
               ${svg(st.isPresentation ? 'minimize' : 'maximize', 15)}
-              <span>${st.isPresentation ? 'Thoát chiếu' : 'Trình chiếu'}</span>
             </button>
           </div>
         </div>
 
-        <!-- 10 Games Selector Strip -->
+        <!-- 10 Games Compact Single-Row Selector -->
         <div class="game-strip" id="gameStrip" role="tablist" aria-label="Chọn trò chơi">
           ${st.games
             .map(
@@ -285,6 +464,13 @@ window.Views = (function () {
         <!-- Stage Wrapper -->
         <div class="stage-wrapper" id="stageWrapper">
           <div class="game-stage" id="gameStage"></div>
+
+          <!-- Classroom Countdown Timer Floating Pill -->
+          <div class="stage-timer-pill ${st.timerRunning || st.timerSeconds > 0 ? '' : 'hidden'}" id="stageTimerPill">
+            ${svg('timer', 18)}
+            <span class="stage-timer-digits tabular-nums" id="stageTimerDigits">${formatTimer(st.timerSeconds)}</span>
+            <button class="btn btn-ghost btn-icon" id="btnStopStageTimer" style="color:#FFFFFF;width:26px;height:26px;min-height:26px;" type="button" title="Tắt đồng hồ">${svg('close', 14)}</button>
+          </div>
 
           <!-- Winner Spotlight Overlay (Hidden until pick completes) -->
           <div class="winner-overlay hidden" id="winnerOverlay">
@@ -422,6 +608,144 @@ window.Views = (function () {
     // Bind presentation mode
     container.querySelector('#btnPresentationToggle').addEventListener('click', () => {
       window.App.togglePresentation();
+    });
+
+    // Bind Stop Timer button on floating stage timer pill
+    const stopTimerBtn = container.querySelector('#btnStopStageTimer');
+    if (stopTimerBtn) {
+      stopTimerBtn.addEventListener('click', () => startClassroomTimer(0));
+    }
+
+    // Bind "Đưa lên TV / PPT" (Dual-Monitor Projector move + Always-On-Top over PowerPoint!)
+    container.querySelector('#btnSendToTV').addEventListener('click', async () => {
+      try {
+        const res = await window.API.toggleProjectorScreen();
+        st.onProjector = Boolean(res && res.onProjector);
+        st.alwaysTop = Boolean(res && res.alwaysTop);
+        toast((res && res.message) || 'Đã chuyển chế độ hiển thị TV / PowerPoint.', 'success');
+        renderPicker(container, targetType);
+      } catch (err) {
+        toast('Không thể chuyển màn hình: ' + err, 'error');
+      }
+    });
+
+    // Bind "Nổi trên PPT" (Compact Floating PowerPoint Bar)
+    container.querySelector('#btnMiniPPT').addEventListener('click', async () => {
+      try {
+        st.isMiniMode = true;
+        document.getElementById('app').classList.add('is-mini');
+        await window.API.setMiniOverlayMode(true, true);
+        renderPicker(container, targetType);
+      } catch (err) {
+        st.isMiniMode = false;
+        document.getElementById('app').classList.remove('is-mini');
+        toast('Lỗi bật chế độ nổi: ' + err, 'error');
+      }
+    });
+
+    // Bind "Hỗ trợ GV" (Teacher Classroom Toolkit: Timer + Random Group Generator + PowerPoint Guide)
+    container.querySelector('#btnTeacherTools').addEventListener('click', () => {
+      openModal({
+        title: 'Bộ công cụ hỗ trợ Giáo viên trên lớp',
+        wide: true,
+        bodyHTML: `
+          <div style="display:flex;flex-direction:column;gap:18px;">
+            <!-- Section 1: PowerPoint & TV Helper -->
+            <div style="padding:14px 16px;border-radius:12px;background:var(--color-accent-soft);border:1px solid rgba(37,99,235,0.2);">
+              <div style="font-weight:700;color:var(--color-primary);margin-bottom:4px;">1. Trình chiếu song song với PowerPoint trên TV / Máy chiếu</div>
+              <p style="font-size:13px;color:var(--color-fg-secondary);margin-bottom:10px;">
+                Khi máy tính cắm cáp HDMI ra TV ở chế độ mở rộng (Extend — màn giáo viên xem ghi chú, màn TV chiếu slide), bấm <strong>Đưa lên TV / PPT</strong> để đẩy thẳng trò chơi sang màn hình TV đè lên trên PowerPoint cho cả lớp cùng xem!
+              </p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" id="toolPushTV" type="button">${svg('tv', 14)} ${st.onProjector ? 'Thu về màn hình Laptop' : 'Đưa toàn bộ Game sang TV'}</button>
+                <button class="btn btn-mint btn-sm" id="toolMiniBar" type="button">${svg('pip', 14)} Bật thanh gọi nhỏ nổi trên slide PowerPoint</button>
+              </div>
+            </div>
+
+            <!-- Section 2: Classroom Countdown Timer -->
+            <div style="padding:14px 16px;border-radius:12px;background:var(--color-surface-subtle);border:1px solid var(--color-border);">
+              <div style="font-weight:700;margin-bottom:8px;">2. Đồng hồ đếm ngược trả bài / thảo luận (hiện góc sân khấu + chuông báo)</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                ${[
+                  [30, '30 giây'],
+                  [60, '1 phút'],
+                  [120, '2 phút'],
+                  [180, '3 phút'],
+                  [300, '5 phút'],
+                ]
+                  .map(([sec, lbl]) => `<button class="btn btn-secondary btn-sm" data-start-timer="${sec}" type="button">${svg('timer', 14)} ${lbl}</button>`)
+                  .join('')}
+                <button class="btn btn-danger btn-sm" data-start-timer="0" type="button">Tắt đồng hồ</button>
+              </div>
+            </div>
+
+            <!-- Section 3: Random Group Generator -->
+            <div style="padding:14px 16px;border-radius:12px;background:var(--color-surface-subtle);border:1px solid var(--color-border);">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+                <div style="font-weight:700;">3. Chia nhóm thảo luận ngẫu nhiên công bằng</div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <label style="font-size:13px;">Số nhóm:</label>
+                  <select id="toolGroupCount" class="select" style="width:96px;min-height:34px;">
+                    ${[2, 3, 4, 5, 6, 8, 10].map((n) => `<option value="${n}" ${n === 4 ? 'selected' : ''}>${n} nhóm</option>`).join('')}
+                  </select>
+                  <button class="btn btn-primary btn-sm" id="toolRunGroups" type="button">${svg('sparkles', 14)} Chia nhóm ngay</button>
+                </div>
+              </div>
+              <div id="toolGroupsOutput" style="max-height:260px;overflow-y:auto;"></div>
+            </div>
+          </div>
+        `,
+        footerHTML: `<button class="btn btn-secondary" data-close-modal type="button">Đóng</button>`,
+        onMount: (root) => {
+          root.querySelector('#toolPushTV').addEventListener('click', () => {
+            closeModal();
+            container.querySelector('#btnSendToTV').click();
+          });
+          root.querySelector('#toolMiniBar').addEventListener('click', () => {
+            closeModal();
+            container.querySelector('#btnMiniPPT').click();
+          });
+          root.querySelectorAll('[data-start-timer]').forEach((b) => {
+            b.addEventListener('click', () => {
+              const sec = Number(b.getAttribute('data-start-timer'));
+              startClassroomTimer(sec);
+              closeModal();
+              if (sec > 0) toast(`Đã bật đồng hồ đếm ngược ${formatTimer(sec)}!`, 'success');
+            });
+          });
+          root.querySelector('#toolRunGroups').addEventListener('click', async () => {
+            const k = Number(root.querySelector('#toolGroupCount').value) || 4;
+            const out = root.querySelector('#toolGroupsOutput');
+            try {
+              const groups = await window.API.makeRandomGroups(
+                {
+                  targetType,
+                  classId: isNumber ? '' : st.selectedClassId,
+                  rangeMin: st.rangeMin,
+                  rangeMax: st.rangeMax,
+                  mode: 'no_repeat',
+                  gameId: st.selectedGameId,
+                },
+                k
+              );
+              out.innerHTML = `<div class="groups-grid">${groups
+                .map(
+                  (grp, idx) => `
+                  <div class="group-box">
+                    <h4>Nhóm ${idx + 1} (${grp.length})</h4>
+                    <div style="font-size:13px;display:flex;flex-direction:column;gap:3px;">
+                      ${grp.map((item, j) => `<div>${j + 1}. <strong>${esc(item.label)}</strong></div>`).join('')}
+                    </div>
+                  </div>`
+                )
+                .join('')}</div>`;
+              window.SoundFX.fanfare();
+            } catch (err) {
+              toast('Không thể chia nhóm: ' + err, 'error');
+            }
+          });
+        },
+      });
     });
 
     // Helper to execute pick
@@ -1357,6 +1681,16 @@ window.Views = (function () {
 
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;border-top:1px solid var(--color-border);">
             <div>
+              <div style="font-weight:600;">Lối tắt Desktop & Thanh Taskbar</div>
+              <div style="font-size:13px;color:var(--color-fg-muted);">Tạo biểu tượng ngoài màn hình chính & ghim vào thanh công cụ Windows.</div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="setCreateShortcuts" type="button">
+              ${svg('pin', 14)} Tạo Shortcut & Ghim
+            </button>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;border-top:1px solid var(--color-border);">
+            <div>
               <div style="font-weight:600;">Chế độ trình chiếu toàn màn hình</div>
               <div style="font-size:13px;color:var(--color-fg-muted);">Phím tắt nhanh: F11</div>
             </div>
@@ -1513,6 +1847,15 @@ window.Views = (function () {
 
     container.querySelector('#setFullscreenBtn').addEventListener('click', () => {
       window.App.togglePresentation();
+    });
+
+    container.querySelector('#setCreateShortcuts').addEventListener('click', async () => {
+      try {
+        const lnk = await window.API.createDesktopAndTaskbarShortcuts();
+        toast('Đã tạo biểu tượng ngoài Desktop & Start Menu (và gửi lệnh ghim Taskbar)! ' + (lnk || ''), 'success');
+      } catch (err) {
+        toast('Không thể tạo lối tắt: ' + err, 'error');
+      }
     });
 
     container.querySelector('#setHideToTray').addEventListener('click', () => {

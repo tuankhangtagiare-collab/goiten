@@ -142,17 +142,22 @@
       ctx.stroke();
     }
 
-    // Chibi student dangling cheerfully below balloon!
+    // Chibi student dangling cheerfully below balloon (label drawn in screen space below for anti-overlap!)
     S.drawKid(ctx, f.item, 0, 68 * scale, {
       scale: scale * 0.78,
       pose: 3,
       shadow: false,
-      showTag,
-      highlight,
+      showTag: false,
       bubble: f.popped ? 'Yeee!!' : '',
     });
 
     ctx.restore();
+
+    if (showTag && !f.dim) {
+      const tag = S.getTagSprite(f.item.label, highlight ? 1 : 0);
+      const topY = f.y - (26 * f.inflate + 30) * scale - tag.height * 0.5;
+      S.drawSmartTag(ctx, f.item.id, f.item.label, f.x, topY, highlight ? 1 : 0, highlight);
+    }
   }
 
   function drawPaperPlane(ctx, x, y, ang) {
@@ -200,8 +205,8 @@
         const ty = sp < 0.72 ? H * 0.45 + Math.sin(sp * Math.PI * 3) * (H * 0.24) : ps.target.y - 24;
         const prevX = ps.dx == null ? 40 : ps.dx;
         const prevY = ps.dy == null ? H * 0.5 : ps.dy;
-        ps.dx = S.lerp(prevX, tx, Math.min(1, dt * 8));
-        ps.dy = S.lerp(prevY, ty, Math.min(1, dt * 8));
+        ps.dx = S.damp(prevX, tx, 9, dt);
+        ps.dy = S.damp(prevY, ty, 9, dt);
         dart = { x: ps.dx, y: ps.dy, ang: Math.atan2(ps.dy - prevY, ps.dx - prevX) };
 
         if (ps.elapsed - ps.lastTick > 300) {
@@ -209,11 +214,10 @@
           if (ps.audio) ps.audio.tick();
         }
       } else if (p < 0.82) {
-        // Selected balloon glides center-stage & inflates huge!
         const ip = (p - 0.55) / 0.27;
         flyers.forEach((f) => (f.dim = f !== ps.target));
-        ps.target.x = S.lerp(ps.target.x, W * 0.5, Math.min(1, dt * 10));
-        ps.target.y = S.lerp(ps.target.y, H * 0.44, Math.min(1, dt * 10));
+        ps.target.x = S.damp(ps.target.x, W * 0.5, 11, dt);
+        ps.target.y = S.damp(ps.target.y, H * 0.44, 11, dt);
         ps.target.inflate = 1 + S.easeInOutCubic(ip) * 0.65 + Math.sin(t * 40) * 0.04;
         stage.setStatus('Quả bóng đang phồng căng hết cỡ...');
       } else {
@@ -232,10 +236,14 @@
       }
     }
 
+    // Draw target first in priority if active so its label claims center screen space
+    if (playState && playState.target) {
+      // Reserve label slot after drawing others visually below
+    }
     for (const f of flyers) {
       if (playState && f === playState.target) continue;
-      const nearDart = dart && Math.hypot(f.x - dart.x, f.y - dart.y) < 90;
-      drawBalloonFlyer(ctx, f, scale, t, S.shouldShowCrowdTag(f.idx, total, nearDart), nearDart);
+      const nearDart = Boolean(dart && Math.hypot(f.x - dart.x, f.y - dart.y) < 80);
+      drawBalloonFlyer(ctx, f, scale, t, true, nearDart);
     }
     if (playState && playState.target) {
       drawBalloonFlyer(ctx, playState.target, Math.max(scale, 1.05), t, true, true);
@@ -248,12 +256,24 @@
   }
 
   function play(winner, ctx) {
-    let pool = (ctx.items || []).slice(0, 240);
-    if (!pool.some((x) => x.id === winner.id)) {
-      if (pool.length >= 240) pool[pool.length - 1] = winner;
-      else pool.push(winner);
+    if (!stage || flyers.length === 0) {
+      let pool = (ctx.items || []).slice(0, 240);
+      if (!pool.some((x) => x.id === winner.id)) {
+        if (pool.length >= 240) pool[pool.length - 1] = winner;
+        else pool.push(winner);
+      }
+      buildScene(stageHost, pool);
+    } else {
+      particles.clear();
+      flyers.forEach((f) => {
+        f.inflate = 1;
+        f.popped = false;
+        f.dim = false;
+      });
+      if (!flyers.some((f) => f.item.id === winner.id)) {
+        flyers[flyers.length - 1].item = winner;
+      }
     }
-    buildScene(stageHost, pool);
 
     const target = flyers.find((f) => f.item.id === winner.id) || flyers[0];
     target.item = winner;

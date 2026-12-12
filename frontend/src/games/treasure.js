@@ -299,7 +299,18 @@
   }
 
   function play(winner, ctx) {
-    buildScene(stageHost, ctx.items);
+    if (!stage || chests.length === 0) {
+      buildScene(stageHost, ctx.items);
+    } else {
+      particles.clear();
+      chests.forEach((c) => {
+        c.hi = false;
+        c.dim = false;
+        c.shake = 0;
+        c.openProg = 0;
+        c.bubble = '';
+      });
+    }
     const winChest = chests[S.hash(winner.id) % chests.length];
     stage.setStatus('Chìa khóa vàng đang bay đi tìm ổ khóa khớp...');
 

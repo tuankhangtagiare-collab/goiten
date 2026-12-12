@@ -301,31 +301,32 @@
     let hunting = false;
 
     if (!playState) {
-      // Smooth sub-pixel idle hover (zero twitching!)
+      // Smooth frame-rate-independent hover (zero twitching on 60Hz–144Hz!)
       const targetX = W * 0.5 + Math.sin(t * 0.85) * Math.min(220, W * 0.28);
       const targetY = baseY + Math.sin(t * 2.1) * 6;
-      ufo.x = S.lerp(ufo.x, targetX, Math.min(1, dt * 4));
-      ufo.y = S.lerp(ufo.y, targetY, Math.min(1, dt * 6));
-      ufo.tilt = Math.cos(t * 0.85) * 0.06;
-      ufo.beam = S.lerp(ufo.beam, 0, dt * 6);
+      ufo.x = S.damp(ufo.x, targetX, 5, dt);
+      ufo.y = S.damp(ufo.y, targetY, 7, dt);
+      ufo.tilt = S.damp(ufo.tilt, Math.cos(t * 0.85) * 0.06, 8, dt);
+      ufo.beam = S.damp(ufo.beam, 0, 7, dt);
     } else {
       const ps = playState;
       ps.elapsed += dt * 1000;
       const p = S.clamp(ps.elapsed / ps.durationMs, 0, 1);
 
       if (p < 0.52) {
-        // Phase 1: Hunting sweep across the crowd + decoy fakeout!
         hunting = true;
         const hp = p / 0.52;
-        const sweepX =
+        const desiredX =
           hp < 0.72
-            ? W * 0.5 + Math.sin(hp * Math.PI * 3.4) * (W * 0.36)
-            : S.lerp(ufo.x, ps.decoy ? ps.decoy.x : ps.target.x, Math.min(1, dt * 9));
-        const vx = sweepX - ufo.x;
-        ufo.x = sweepX;
-        ufo.y = baseY + Math.sin(t * 6) * 5;
-        ufo.tilt = S.clamp(vx * 0.008, -0.22, 0.22);
-        ufo.beam = S.lerp(ufo.beam, 0.85, dt * 8);
+            ? W * 0.5 + Math.sin(hp * Math.PI * 3.2) * (W * 0.36)
+            : ps.decoy
+            ? ps.decoy.x
+            : ps.target.x;
+        const prevX = ufo.x;
+        ufo.x = S.damp(ufo.x, desiredX, 11, dt);
+        ufo.y = S.damp(ufo.y, baseY + Math.sin(t * 6) * 5, 10, dt);
+        ufo.tilt = S.damp(ufo.tilt, S.clamp((ufo.x - prevX) * 0.04, -0.24, 0.24), 12, dt);
+        ufo.beam = S.damp(ufo.beam, 0.88, 9, dt);
         ufo.targetY = H * 0.88;
 
         if (hp > 0.72 && ps.decoy && !ps.decoySpoken) {
@@ -340,12 +341,11 @@
           if (ps.audio) ps.audio.scan();
         }
       } else if (p < 0.66) {
-        // Phase 2: Lock straight onto exact backend winner!
         hunting = true;
         const lp = (p - 0.52) / 0.14;
-        ufo.x = S.lerp(ufo.x, ps.target.x, Math.min(1, dt * 14));
-        ufo.y = S.lerp(ufo.y, baseY + 10, Math.min(1, dt * 10));
-        ufo.tilt = S.lerp(ufo.tilt, 0, dt * 10);
+        ufo.x = S.damp(ufo.x, ps.target.x, 16, dt);
+        ufo.y = S.damp(ufo.y, baseY + 10, 12, dt);
+        ufo.tilt = S.damp(ufo.tilt, 0, 14, dt);
         ufo.beam = 1;
         ufo.targetY = ps.target.y;
         if (!ps.lockedAnnounced && lp > 0.35) {
@@ -356,11 +356,10 @@
           if (ps.audio) ps.audio.beam();
         }
       } else {
-        // Phase 3: Abduct target into UFO!
         const ap = S.easeInOutCubic((p - 0.66) / 0.34);
-        ufo.x = S.lerp(ufo.x, ps.lockX, dt * 12);
+        ufo.x = S.damp(ufo.x, ps.lockX, 16, dt);
         ufo.y = baseY + Math.sin(t * 9) * 3;
-        ufo.tilt = 0;
+        ufo.tilt = S.damp(ufo.tilt, 0, 14, dt);
         ufo.beam = ap < 0.94 ? 1 : 1 - (ap - 0.94) / 0.06;
         ufo.targetY = ps.lockY;
 
@@ -435,12 +434,12 @@
       }
     }
 
-    // Depth-sort kids by Y so foreground overlaps background naturally
-    const sorted = kids.slice().sort((a, b) => a.y - b.y);
-    for (const k of sorted) {
+    // Pre-claim priority label space for target/beam kids first, then depth-sort in-place
+    kids.sort((a, b) => a.y - b.y);
+    for (const k of kids) {
       if (k.alpha <= 0.01) continue;
       const isTarget = Boolean(playState && k === playState.target);
-      const isNearBeam = playState && Math.abs(k.x - ufo.x) < 85;
+      const isNearBeam = Boolean(playState && Math.abs(k.x - ufo.x) < 75);
       const moving = k.wait <= 0 || k.panic;
       const pose = k.panic || k.abducted > 0 ? 3 : moving ? (Math.floor(k.walkT) % 2 === 0 ? 1 : 2) : 0;
       const kScale = scale * (1 - k.abducted * 0.55);
@@ -453,7 +452,8 @@
         alpha: k.alpha,
         shadow: k.abducted === 0,
         highlight: isTarget && playState.elapsed / playState.durationMs > 0.52,
-        showTag: S.shouldShowCrowdTag(k.idx, totalCount, isTarget || isNearBeam),
+        priorityTag: isTarget || isNearBeam,
+        showTag: true,
         bubble: k.bubble,
       });
     }
@@ -466,15 +466,25 @@
   }
 
   function play(winner, ctx) {
-    // Rebuild cleanly if previous winner was abducted or list changed
-    const hasWinner = kids.some((k) => k.item.id === winner.id && k.alpha === 1);
-    if (!stage || !hasWinner || kids.length !== Math.min(240, (ctx.items || []).length)) {
-      let pool = (ctx.items || []).slice(0, 240);
-      if (!pool.some((x) => x.id === winner.id)) {
-        if (pool.length >= 240) pool[pool.length - 1] = winner;
-        else pool.push(winner);
+    if (!stage) {
+      buildScene(stageHost, ctx.items);
+    } else {
+      // Seamless zero-rebuild reset: revive any previously abducted kid smoothly on the field!
+      const { w: W, h: H } = stage.size;
+      for (const k of kids) {
+        if (k.alpha < 1 || k.abducted > 0) {
+          k.abducted = 0;
+          k.alpha = 1;
+          k.rot = 0;
+          k.y = S.rnd(H * 0.54, Math.max(H * 0.6, H - 20));
+          k.x = S.rnd(44, Math.max(60, W - 44));
+        }
+        k.bubble = '';
+        k.bubbleT = 0;
       }
-      buildScene(stageHost, pool);
+      if (!kids.some((k) => k.item.id === winner.id) && kids.length > 0) {
+        kids[kids.length - 1].item = winner;
+      }
     }
 
     const target = kids.find((k) => k.item.id === winner.id) || kids[0];

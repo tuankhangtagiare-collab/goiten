@@ -269,6 +269,55 @@ func (e *Engine) ResetSession(sessionKey string) error {
 	})
 }
 
+// MakeRandomGroups divides a class or number range into k balanced random groups using unbiased crypto/rand Fisher-Yates shuffle.
+func (e *Engine) MakeRandomGroups(req models.PickRequest, groupCount int) ([][]models.PickCandidate, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if groupCount < 2 {
+		groupCount = 2
+	}
+	if groupCount > 20 {
+		groupCount = 20
+	}
+
+	var pool []models.PickCandidate
+	var resolveErr error
+	e.store.Read(func(data *models.AppData) {
+		var err error
+		pool, _, _, _, err = resolvePool(data, req)
+		if err != nil {
+			resolveErr = err
+		}
+	})
+	if resolveErr != nil {
+		return nil, resolveErr
+	}
+	if len(pool) == 0 {
+		return nil, ErrEmptyPool
+	}
+	if groupCount > len(pool) {
+		groupCount = len(pool)
+	}
+
+	shuffled := make([]models.PickCandidate, len(pool))
+	copy(shuffled, pool)
+	for i := len(shuffled) - 1; i > 0; i-- {
+		j, err := cryptoRandIndex(i + 1)
+		if err != nil {
+			return nil, err
+		}
+		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+	}
+
+	groups := make([][]models.PickCandidate, groupCount)
+	for i, c := range shuffled {
+		gIdx := i % groupCount
+		groups[gIdx] = append(groups[gIdx], c)
+	}
+	return groups, nil
+}
+
 func resolvePool(data *models.AppData, req models.PickRequest) ([]models.PickCandidate, string, string, string, error) {
 	if req.TargetType == "number" {
 		minVal := req.RangeMin

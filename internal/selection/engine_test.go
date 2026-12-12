@@ -156,4 +156,20 @@ func TestLargeClass200StudentsNoRepeat(t *testing.T) {
 	if len(seen) != 200 {
 		t.Fatalf("expected 200 unique picks, got %d", len(seen))
 	}
+
+	// Verify balanced random group division on 200 students
+	groups, err := eng.MakeRandomGroups(models.PickRequest{
+		TargetType: "name",
+		ClassID:    cls.ID,
+	}, 6)
+	if err != nil || len(groups) != 6 {
+		t.Fatalf("MakeRandomGroups failed: len=%d err=%v", len(groups), err)
+	}
+	totalGrouped := 0
+	for _, g := range groups {
+		totalGrouped += len(g)
+	}
+	if totalGrouped != 200 {
+		t.Fatalf("expected 200 grouped students, got %d", totalGrouped)
+	}
 }

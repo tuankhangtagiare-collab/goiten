@@ -30,6 +30,9 @@ type App struct {
 	history    *history.Manager
 	tray       *winintegration.Tray
 	fullscreen bool
+	alwaysTop  bool
+	miniMode   bool
+	onProjector bool
 	forceQuit  atomic.Bool
 }
 
@@ -403,6 +406,10 @@ func (a *App) ResetAllSessions() error {
 	return a.selection.ResetSession("")
 }
 
+func (a *App) MakeRandomGroups(req models.PickRequest, groupCount int) ([][]models.PickCandidate, error) {
+	return a.selection.MakeRandomGroups(req, groupCount)
+}
+
 // --- Games Catalog ---
 
 func (a *App) ListGames() []models.GameInfo {
@@ -497,4 +504,125 @@ func (a *App) GetDataInfo() map[string]string {
 		"backupDir": a.store.BackupDir(),
 		"filePath":  a.store.FilePath(),
 	}
+}
+
+// --- Teacher PowerPoint / Dual-Monitor Projector / Taskbar Pin Helpers ---
+
+func (a *App) ListMonitors() []winintegration.MonitorInfo {
+	return winintegration.ListMonitors()
+}
+
+// ToggleProjectorScreen moves the app onto the secondary TV/Projector display (with Always-On-Top over PowerPoint),
+// or brings it back to the primary Laptop screen. If only 1 display is connected, toggles Always-On-Top over PowerPoint.
+func (a *App) ToggleProjectorScreen() (map[string]interface{}, error) {
+	monitors := winintegration.ListMonitors()
+	if len(monitors) >= 2 {
+		curIdx := winintegration.CurrentMonitorIndex()
+		// Find first non-primary monitor (Classroom TV / Projector)
+		projIdx := -1
+		priIdx := 0
+		for _, m := range monitors {
+			if m.IsPrimary {
+				priIdx = m.Index
+			} else if projIdx == -1 {
+				projIdx = m.Index
+			}
+		}
+		if projIdx == -1 {
+			projIdx = 1
+		}
+
+		if curIdx != projIdx {
+			// Move onto Classroom TV / Projector & keep above PowerPoint slideshow
+			info, err := winintegration.MoveToMonitor(projIdx, true, true)
+			a.onProjector = true
+			a.alwaysTop = true
+			lbl := "TV / Máy chiếu"
+			if info != nil {
+				lbl = info.Label
+			}
+			return map[string]interface{}{
+				"onProjector": true,
+				"alwaysTop":   true,
+				"monitorCount": len(monitors),
+				"message":     "Đã đưa ứng dụng sang " + lbl + " (nổi trên PowerPoint để cả lớp cùng xem)!",
+			}, err
+		}
+
+		// Move back to Teacher's primary Laptop screen
+		info, err := winintegration.MoveToMonitor(priIdx, false, false)
+		a.onProjector = false
+		a.alwaysTop = false
+		lbl := "Màn hình Laptop"
+		if info != nil {
+			lbl = info.Label
+		}
+		return map[string]interface{}{
+			"onProjector": false,
+			"alwaysTop":   false,
+			"monitorCount": len(monitors),
+			"message":     "Đã thu ứng dụng về lại " + lbl + ".",
+		}, err
+	}
+
+	// Single display / Duplicate mode: toggle Always-On-Top so PowerPoint F5 doesn't cover the app
+	a.alwaysTop = !a.alwaysTop
+	a.onProjector = a.alwaysTop
+	winintegration.SetWindowTopMost(a.alwaysTop)
+	msg := "Đã tắt chế độ nổi trên PowerPoint."
+	if a.alwaysTop {
+		msg = "Đã bật Luôn nổi trên PowerPoint! Khi mở slide F5, bảng gọi vẫn hiển thị để học sinh theo dõi."
+	}
+	return map[string]interface{}{
+		"onProjector":  a.onProjector,
+		"alwaysTop":    a.alwaysTop,
+		"monitorCount": len(monitors),
+		"message":      msg,
+	}, nil
+}
+
+// SetMiniOverlayMode switches between Full Game Window and a compact PowerPoint Floating Widget.
+func (a *App) SetMiniOverlayMode(enabled bool, preferProjector bool) (bool, error) {
+	if a.ctx == nil {
+		return false, nil
+	}
+	if enabled {
+		if a.fullscreen {
+			runtime.WindowUnfullscreen(a.ctx)
+			a.fullscreen = false
+		}
+		runtime.WindowSetMinSize(a.ctx, 350, 195)
+		targetIdx := winintegration.CurrentMonitorIndex()
+		monitors := winintegration.ListMonitors()
+		if preferProjector && len(monitors) >= 2 {
+			for _, m := range monitors {
+				if !m.IsPrimary {
+					targetIdx = m.Index
+					break
+				}
+			}
+		}
+		_, err := winintegration.PlaceMiniWidget(targetIdx, 420, 236)
+		a.miniMode = true
+		a.alwaysTop = true
+		return true, err
+	}
+
+	// Restore full window
+	a.miniMode = false
+	a.alwaysTop = a.onProjector
+	runtime.WindowSetMinSize(a.ctx, 960, 640)
+	curIdx := winintegration.CurrentMonitorIndex()
+	_, err := winintegration.MoveToMonitor(curIdx, a.onProjector, a.onProjector)
+	return false, err
+}
+
+func (a *App) SetAlwaysOnTop(enabled bool) bool {
+	a.alwaysTop = enabled
+	winintegration.SetWindowTopMost(enabled)
+	return a.alwaysTop
+}
+
+func (a *App) CreateDesktopAndTaskbarShortcuts() (string, error) {
+	return winintegration.CreateShortcutsAndTryPinTaskbar("", true, true, true)
 }

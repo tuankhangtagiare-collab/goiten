@@ -50,6 +50,15 @@ window.API = (function () {
       backend().GetSessionStatus(targetType, classId || '', rangeMin || 1, rangeMax || 35),
     resetSession: (sessionKey) => backend().ResetSession(sessionKey || ''),
     resetAllSessions: () => backend().ResetAllSessions(),
+    makeRandomGroups: (req, groupCount) => backend().MakeRandomGroups(req, groupCount || 4),
+
+    // Teacher Projector / PowerPoint Overlay / Shortcuts
+    listMonitors: () => backend().ListMonitors(),
+    toggleProjectorScreen: () => backend().ToggleProjectorScreen(),
+    setMiniOverlayMode: (enabled, preferProjector) =>
+      backend().SetMiniOverlayMode(Boolean(enabled), Boolean(preferProjector)),
+    setAlwaysOnTop: (enabled) => backend().SetAlwaysOnTop(Boolean(enabled)),
+    createDesktopAndTaskbarShortcuts: () => backend().CreateDesktopAndTaskbarShortcuts(),
 
     // Games
     listGames: () => backend().ListGames(),

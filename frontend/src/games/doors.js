@@ -261,7 +261,19 @@
   }
 
   function play(winner, ctx) {
-    buildScene(stageHost, ctx.items);
+    if (!stage || doors.length === 0) {
+      buildScene(stageHost, ctx.items);
+    } else {
+      particles.clear();
+      doors.forEach((d) => {
+        d.hi = false;
+        d.dim = false;
+        d.shake = 0;
+        d.openProg = 0;
+        d.peek = false;
+        d.bubble = '';
+      });
+    }
     const winDoor = doors[S.hash(winner.id) % doors.length];
     stage.setStatus('Đèn sân khấu đang gõ cửa từng phòng...');
 

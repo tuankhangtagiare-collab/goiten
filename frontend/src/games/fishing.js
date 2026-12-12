@@ -235,8 +235,8 @@
         if (ps.decoy) {
           const dp = (p - 0.2) / 0.28;
           if (dp < 0.65) {
-            ps.decoy.x = S.lerp(ps.decoy.x, hookX + 26, dt * 6);
-            ps.decoy.y = S.lerp(ps.decoy.y, hookY, dt * 6);
+            ps.decoy.x = S.damp(ps.decoy.x, hookX + 26, 7, dt);
+            ps.decoy.y = S.damp(ps.decoy.y, hookY, 7, dt);
             ps.decoy.vx = -20;
           } else {
             if (!ps.decoySpoke) {
@@ -250,11 +250,10 @@
           }
         }
       } else if (p < 0.72) {
-        // Phase 3: Exact backend winner fish darts in and chomps!
         hookX = spotX;
         hookY = spotY;
-        ps.target.x = S.lerp(ps.target.x, hookX + 14, Math.min(1, dt * 10));
-        ps.target.y = S.lerp(ps.target.y, hookY, Math.min(1, dt * 10));
+        ps.target.x = S.damp(ps.target.x, hookX + 14, 12, dt);
+        ps.target.y = S.damp(ps.target.y, hookY, 12, dt);
         ps.target.vx = -30;
         if (p > 0.64 && !ps.hooked) {
           ps.hooked = true;
@@ -331,7 +330,7 @@
       if (f.y > H - 24) { f.y = H - 24; f.vy = -Math.abs(f.vy); }
     }
 
-    // Draw fishes
+    // Draw fish bodies first, then non-overlapping smart labels (priority for hooked/nearby fish)
     for (const f of fishes) {
       const isWin = Boolean(playState && f === playState.target);
       const sp = getFishSprite(f.bucket);
@@ -339,20 +338,26 @@
       ctx.save();
       ctx.translate(f.x, f.y);
       if (f.rot) ctx.rotate(f.rot);
-      // Sprite faces left (vx < 0 => scaleX = 1, vx > 0 => scaleX = -1)
       ctx.scale((f.vx > 0 ? -1 : 1) * fScale, fScale);
       ctx.drawImage(sp, -38, -24);
       ctx.restore();
-
-      const nearHook = playState && Math.hypot(f.x - hookX, f.y - hookY) < 95;
-      if (S.shouldShowCrowdTag(f.idx, total, isWin || nearHook)) {
-        const tag = S.getTagSprite(f.item.label, isWin && playState.hooked ? 1 : 0);
-        ctx.drawImage(tag, f.x - tag.width / 2, f.y - 26 * fScale - tag.height);
-      }
+    }
+    const drawFishTag = (f) => {
+      const isWin = Boolean(playState && f === playState.target);
+      const nearHook = Boolean(playState && Math.hypot(f.x - hookX, f.y - hookY) < 85);
+      const fScale = isWin && playState.hooked ? Math.max(scale, 1.08) : scale;
+      const hi = Boolean(isWin && playState.hooked);
+      const tag = S.getTagSprite(f.item.label, hi ? 1 : 0);
+      S.drawSmartTag(ctx, f.item.id, f.item.label, f.x, f.y - 26 * fScale - tag.height, hi ? 1 : 0, isWin || nearHook);
       if (f.bubble) {
         const b = S.getTagSprite(f.bubble, 2);
         ctx.drawImage(b, f.x + 14, f.y - 44);
       }
+    };
+    if (playState && playState.target) drawFishTag(playState.target);
+    for (const f of fishes) {
+      if (playState && f === playState.target) continue;
+      drawFishTag(f);
     }
   }
 
@@ -361,12 +366,29 @@
   }
 
   function play(winner, ctx) {
-    let pool = (ctx.items || []).slice(0, 240);
-    if (!pool.some((x) => x.id === winner.id)) {
-      if (pool.length >= 240) pool[pool.length - 1] = winner;
-      else pool.push(winner);
+    if (!stage || fishes.length === 0) {
+      let pool = (ctx.items || []).slice(0, 240);
+      if (!pool.some((x) => x.id === winner.id)) {
+        if (pool.length >= 240) pool[pool.length - 1] = winner;
+        else pool.push(winner);
+      }
+      buildScene(stageHost, pool);
+    } else {
+      const { w: W, h: H } = stage.size;
+      particles.clear();
+      fishes.forEach((f) => {
+        f.rot = 0;
+        f.bubble = '';
+        f.bubbleT = 0;
+        if (f.y < H * 0.36) {
+          f.y = S.rnd(H * 0.44, H - 30);
+          f.x = S.rnd(52, W - 52);
+        }
+      });
+      if (!fishes.some((f) => f.item.id === winner.id)) {
+        fishes[fishes.length - 1].item = winner;
+      }
     }
-    buildScene(stageHost, pool);
 
     const target = fishes.find((f) => f.item.id === winner.id) || fishes[0];
     target.item = winner;

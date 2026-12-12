@@ -211,8 +211,8 @@
     for (const b of boxes) {
       if (!playState || playState.phase !== 'swap') {
         const p = slotXY(b.slot, W, H);
-        b.x = S.lerp(b.x, p.x, Math.min(1, dt * 14));
-        b.y = S.lerp(b.y, p.y, Math.min(1, dt * 14));
+        b.x = S.damp(b.x, p.x, 16, dt);
+        b.y = S.damp(b.y, p.y, 16, dt);
       }
     }
 
@@ -323,7 +323,20 @@
   }
 
   function play(winner, ctx) {
-    buildScene(stageHost, ctx.items);
+    if (!stage || boxes.length === 0) {
+      buildScene(stageHost, ctx.items);
+    } else {
+      // Seamless zero-rebuild reset!
+      particles.clear();
+      boxes.forEach((b, i) => {
+        b.slot = i;
+        b.arc = 0;
+        b.shake = 0;
+        b.hi = false;
+        b.dim = false;
+        b.openProg = 0;
+      });
+    }
     const winBox = boxes[S.hash(winner.id) % boxes.length];
     stage.setStatus('Các hộp quà bắt đầu nhảy múa xáo trộn!');
 
