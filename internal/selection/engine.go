@@ -154,6 +154,13 @@ func (e *Engine) Pick(req models.PickRequest) (*models.PickResult, error) {
 			remaining = len(candidates)
 		}
 
+		var quizQ string
+		if len(data.Settings.QuizQuestions) > 0 {
+			if qIdx, qErr := cryptoRandIndex(len(data.Settings.QuizQuestions)); qErr == nil {
+				quizQ = data.Settings.QuizQuestions[qIdx]
+			}
+		}
+
 		result = &models.PickResult{
 			Winner:       winner,
 			Candidates:   candidates,
@@ -163,6 +170,7 @@ func (e *Engine) Pick(req models.PickRequest) (*models.PickResult, error) {
 			Exhausted:    req.Mode == "no_repeat" && remaining == 0,
 			HistoryEntry: &entry,
 			SessionKey:   sessKey,
+			QuizQuestion: quizQ,
 		}
 		return nil
 	})
@@ -342,19 +350,149 @@ func resolvePool(data *models.AppData, req models.PickRequest) ([]models.PickCan
 		return candidates, sessKey, className, sessKey, nil
 	}
 
-	// Default: "name"
+	// Default: "name" (automatically excludes students marked Absent today)
 	for _, cls := range data.Classes {
 		if cls.ID == req.ClassID {
 			candidates := make([]models.PickCandidate, 0, len(cls.Students))
 			for _, st := range cls.Students {
+				if st.Absent {
+					continue
+				}
 				candidates = append(candidates, models.PickCandidate{
 					ID:    st.ID,
 					Label: st.Name,
 				})
+			}
+			if len(cls.Students) > 0 && len(candidates) == 0 {
+				return nil, "", "", "", errors.New("tất cả học sinh trong lớp đang được đánh dấu vắng mặt")
 			}
 			sessKey := SessionKey("name", cls.ID, 0, 0)
 			return candidates, cls.ID, cls.Name, sessKey, nil
 		}
 	}
 	return nil, "", "", "", ErrClassNotFound
+}
+
+// PickMultiple selects N distinct candidates simultaneously using crypto/rand (e.g. calling 3 students to the board).
+func (e *Engine) PickMultiple(req models.PickRequest, count int) (*models.MultiPickResult, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if count < 1 {
+		count = 1
+	}
+	if count > 20 {
+		count = 20
+	}
+	if req.Mode != "allow_repeat" {
+		req.Mode = "no_repeat"
+	}
+
+	var out *models.MultiPickResult
+	err := e.store.Write(func(data *models.AppData) error {
+		candidates, classID, className, sessKey, err := resolvePool(data, req)
+		if err != nil {
+			return err
+		}
+		if len(candidates) == 0 {
+			return ErrEmptyPool
+		}
+
+		validIDs := make(map[string]bool, len(candidates))
+		for _, c := range candidates {
+			validIDs[c.ID] = true
+		}
+
+		rawUsed := data.Session.UsedByKey[sessKey]
+		usedSet := make(map[string]bool, len(rawUsed))
+		cleanUsed := make([]string, 0, len(rawUsed))
+		for _, id := range rawUsed {
+			if validIDs[id] && !usedSet[id] {
+				usedSet[id] = true
+				cleanUsed = append(cleanUsed, id)
+			}
+		}
+
+		var pool []models.PickCandidate
+		if req.Mode == "no_repeat" {
+			for _, c := range candidates {
+				if !usedSet[c.ID] {
+					pool = append(pool, c)
+				}
+			}
+			if len(pool) == 0 {
+				return ErrExhausted
+			}
+		} else {
+			pool = append([]models.PickCandidate{}, candidates...)
+		}
+
+		if count > len(pool) {
+			count = len(pool)
+		}
+
+		// Partial Fisher-Yates shuffle with crypto/rand for unbiased distinct multi-pick
+		winners := make([]models.PickCandidate, 0, count)
+		for i := 0; i < count; i++ {
+			idx, rErr := cryptoRandIndex(len(pool))
+			if rErr != nil {
+				return rErr
+			}
+			w := pool[idx]
+			winners = append(winners, w)
+			pool = append(pool[:idx], pool[idx+1:]...)
+
+			if req.Mode == "no_repeat" && !usedSet[w.ID] {
+				usedSet[w.ID] = true
+				cleanUsed = append(cleanUsed, w.ID)
+			}
+
+			entry := models.HistoryEntry{
+				ID:          storage.NewID("his"),
+				ClassID:     classID,
+				ClassName:   className,
+				TargetType:  req.TargetType,
+				TargetID:    w.ID,
+				TargetLabel: w.Label,
+				GameID:      req.GameID,
+				GameName:    "Gọi nhóm lên bảng",
+				Mode:        req.Mode,
+				Timestamp:   time.Now().Format("2006-01-02 15:04:05"),
+			}
+			data.History = append([]models.HistoryEntry{entry}, data.History...)
+		}
+
+		if len(data.History) > 5000 {
+			data.History = data.History[:5000]
+		}
+		data.Session.UsedByKey[sessKey] = cleanUsed
+
+		var questions []string
+		if len(data.Settings.QuizQuestions) > 0 {
+			qPool := append([]string{}, data.Settings.QuizQuestions...)
+			for i := 0; i < len(winners); i++ {
+				qIdx, qErr := cryptoRandIndex(len(qPool))
+				if qErr == nil {
+					questions = append(questions, qPool[qIdx])
+				}
+			}
+		}
+
+		remaining := len(candidates) - len(cleanUsed)
+		if req.Mode == "allow_repeat" {
+			remaining = len(candidates)
+		}
+
+		out = &models.MultiPickResult{
+			Winners:    winners,
+			Questions:  questions,
+			TotalCount: len(candidates),
+			UsedCount:  len(cleanUsed),
+			Remaining:  remaining,
+			Exhausted:  req.Mode == "no_repeat" && remaining == 0,
+			SessionKey: sessKey,
+		}
+		return nil
+	})
+	return out, err
 }

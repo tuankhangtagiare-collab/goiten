@@ -4,7 +4,7 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 
-Write-Host "=== GOI HOC SINH v1.1.0 - PRODUCTION WINDOWS BUILD ===" -ForegroundColor Cyan
+Write-Host "=== GOI HOC SINH v1.3.0 - PRODUCTION WINDOWS BUILD ===" -ForegroundColor Cyan
 
 # Locate Go binary
 $GoExe = Get-Command go -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
@@ -79,12 +79,17 @@ Remove-Item -Force $UninstPath -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force $PayloadDir -ErrorAction SilentlyContinue
 
 if ((Test-Path $ExePath) -and (Test-Path $SetupPath)) {
+    $ReleaseDir = Join-Path $ProjectRoot "release"
+    New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
+    Copy-Item -Force $SetupPath (Join-Path $ReleaseDir "GoiHocSinh-Setup.exe")
+
     $appMB = [math]::Round((Get-Item $ExePath).Length / 1MB, 2)
     $setupMB = [math]::Round((Get-Item $SetupPath).Length / 1MB, 2)
     Write-Host "=====================================================" -ForegroundColor Green
     Write-Host "BUILD & PACKAGING THANH CONG!" -ForegroundColor Green
     Write-Host "  1. Portable App : $ExePath ($appMB MB)" -ForegroundColor Green
     Write-Host "  2. Setup Wizard : $SetupPath ($setupMB MB)" -ForegroundColor Green
+    Write-Host "  3. Git OTA File : $(Join-Path $ReleaseDir 'GoiHocSinh-Setup.exe') ($setupMB MB)" -ForegroundColor Green
     Write-Host "=====================================================" -ForegroundColor Green
 } else {
     Write-Error "Build khong tao duoc file EXE hoac Setup.exe."

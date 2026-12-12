@@ -35,32 +35,32 @@ var uninstExeGz []byte
 var appIconIco []byte
 
 var (
-	user32I             = syscall.NewLazyDLL("user32.dll")
-	gdi32I              = syscall.NewLazyDLL("gdi32.dll")
-	kernel32I           = syscall.NewLazyDLL("kernel32.dll")
-	procRegClassExW     = user32I.NewProc("RegisterClassExW")
-	procCreateWinExW    = user32I.NewProc("CreateWindowExW")
-	procDefWinProcW     = user32I.NewProc("DefWindowProcW")
-	procShowWindow      = user32I.NewProc("ShowWindow")
-	procUpdateWindow    = user32I.NewProc("UpdateWindow")
-	procGetMsgW         = user32I.NewProc("GetMessageW")
-	procTransMsg        = user32I.NewProc("TranslateMessage")
-	procDispMsgW        = user32I.NewProc("DispatchMessageW")
-	procPostQuit        = user32I.NewProc("PostQuitMessage")
-	procDestroyWin      = user32I.NewProc("DestroyWindow")
-	procSendMsgW        = user32I.NewProc("SendMessageW")
-	procSetWindowTextW  = user32I.NewProc("SetWindowTextW")
-	procEnableWindow    = user32I.NewProc("EnableWindow")
-	procGetSysMetrics   = user32I.NewProc("GetSystemMetrics")
-	procMessageBoxW     = user32I.NewProc("MessageBoxW")
-	procLoadCursorW     = user32I.NewProc("LoadCursorW")
-	procLoadIconW       = user32I.NewProc("LoadIconW")
-	procCreateFontW     = gdi32I.NewProc("CreateFontW")
-	procCreateSolidBr   = gdi32I.NewProc("CreateSolidBrush")
-	procGetModHandleW   = kernel32I.NewProc("GetModuleHandleW")
-	procFindWinW        = user32I.NewProc("FindWindowW")
-	procPostMsgW        = user32I.NewProc("PostMessageW")
-	procRegWinMsgW      = user32I.NewProc("RegisterWindowMessageW")
+	user32I            = syscall.NewLazyDLL("user32.dll")
+	gdi32I             = syscall.NewLazyDLL("gdi32.dll")
+	kernel32I          = syscall.NewLazyDLL("kernel32.dll")
+	procRegClassExW    = user32I.NewProc("RegisterClassExW")
+	procCreateWinExW   = user32I.NewProc("CreateWindowExW")
+	procDefWinProcW    = user32I.NewProc("DefWindowProcW")
+	procShowWindow     = user32I.NewProc("ShowWindow")
+	procUpdateWindow   = user32I.NewProc("UpdateWindow")
+	procGetMsgW        = user32I.NewProc("GetMessageW")
+	procTransMsg       = user32I.NewProc("TranslateMessage")
+	procDispMsgW       = user32I.NewProc("DispatchMessageW")
+	procPostQuit       = user32I.NewProc("PostQuitMessage")
+	procDestroyWin     = user32I.NewProc("DestroyWindow")
+	procSendMsgW       = user32I.NewProc("SendMessageW")
+	procPostMsgW       = user32I.NewProc("PostMessageW")
+	procSetWindowTextW = user32I.NewProc("SetWindowTextW")
+	procEnableWindow   = user32I.NewProc("EnableWindow")
+	procGetSysMetrics  = user32I.NewProc("GetSystemMetrics")
+	procMessageBoxW    = user32I.NewProc("MessageBoxW")
+	procLoadCursorW    = user32I.NewProc("LoadCursorW")
+	procLoadIconW      = user32I.NewProc("LoadIconW")
+	procCreateFontW    = gdi32I.NewProc("CreateFontW")
+	procCreateSolidBr  = gdi32I.NewProc("CreateSolidBrush")
+	procGetModHandleW  = kernel32I.NewProc("GetModuleHandleW")
+	procFindWinW       = user32I.NewProc("FindWindowW")
+	procRegWinMsgW     = user32I.NewProc("RegisterWindowMessageW")
 )
 
 const (
@@ -76,21 +76,23 @@ const (
 	bsDefPushBtn   = 0x00000001
 	bsAutoCheckBox = 0x00000003
 
-	wmCreate       = 0x0001
-	wmDestroy      = 0x0002
-	wmCommand      = 0x0111
-	wmCtlColorStat = 0x0138
-	wmCtlColorBtn  = 0x0135
-	wmSetFont      = 0x0030
+	wmCreate        = 0x0001
+	wmDestroy       = 0x0002
+	wmCommand       = 0x0111
+	wmCtlColorStat  = 0x0138
+	wmCtlColorBtn   = 0x0135
+	wmSetFont       = 0x0030
+	wmAppAutoDone   = 0x8000 + 10
+	wmAppAutoFailed = 0x8000 + 11
 
 	bmGetCheck = 0x00F0
 	bmSetCheck = 0x00F1
 	bstChecked = 1
 
-	swShow      = 5
-	idcArrow    = 32512
-	smCxScreen  = 0
-	smCyScreen  = 1
+	swShow     = 5
+	idcArrow   = 32512
+	smCxScreen = 0
+	smCyScreen = 1
 
 	idChkDesktop = 201
 	idChkStartM  = 202
@@ -126,18 +128,21 @@ type winMsg struct {
 }
 
 var (
-	hwndMain       uintptr
-	hwndChkDesktop uintptr
-	hwndChkStartM  uintptr
-	hwndChkStartup uintptr
-	hwndChkLaunch  uintptr
-	hwndStatus     uintptr
-	hwndBtnInstall uintptr
-	hwndBtnCancel  uintptr
-	hWhiteBrush    uintptr
-	hFontTitle     uintptr
-	hFontSub       uintptr
-	hFontNormal    uintptr
+	hwndMain        uintptr
+	hwndChkDesktop  uintptr
+	hwndChkStartM   uintptr
+	hwndChkStartup  uintptr
+	hwndChkLaunch   uintptr
+	hwndStatus      uintptr
+	hwndBtnInstall  uintptr
+	hwndBtnCancel   uintptr
+	hWhiteBrush     uintptr
+	hFontTitle      uintptr
+	hFontSub        uintptr
+	hFontNormal     uintptr
+	autoReinstallUI bool
+	oldVersionFound string
+	autoErrMessage  string
 )
 
 func u16(s string) *uint16 {
@@ -176,6 +181,24 @@ func defaultInstallDir() string {
 	return filepath.Join(local, "Programs", "GoiHocSinh")
 }
 
+// detectExistingInstall checks if Goi Hoc Sinh is already installed on this PC.
+// NOTE: Teacher data lives in %APPDATA%\GoiHocSinh\data.json, completely separate from %LOCALAPPDATA%\Programs\GoiHocSinh.
+func detectExistingInstall() (installed bool, prevVer string, prevStartup bool) {
+	prevStartup = winintegration.IsStartupEnabled()
+	installDir := defaultInstallDir()
+	if _, err := os.Stat(filepath.Join(installDir, "GoiHocSinh.exe")); err == nil {
+		installed = true
+	}
+	if uk, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Uninstall\GoiHocSinh`, registry.QUERY_VALUE); err == nil {
+		installed = true
+		if v, _, vErr := uk.GetStringValue("DisplayVersion"); vErr == nil {
+			prevVer = v
+		}
+		_ = uk.Close()
+	}
+	return installed, prevVer, prevStartup
+}
+
 func gunzipToFile(gzBytes []byte, destPath string) error {
 	zr, err := gzip.NewReader(bytes.NewReader(gzBytes))
 	if err != nil {
@@ -205,18 +228,33 @@ func closeRunningInstance() {
 	hwnd, _, _ := procFindWinW.Call(uintptr(unsafe.Pointer(clsPtr)), 0)
 	if hwnd != 0 && quitMsg != 0 {
 		procPostMsgW.Call(hwnd, quitMsg, 0, 0)
-		time.Sleep(550 * time.Millisecond)
+		time.Sleep(600 * time.Millisecond)
 	}
 	_ = exec.Command("taskkill.exe", "/F", "/IM", "GoiHocSinh.exe").Run()
-	time.Sleep(250 * time.Millisecond)
+	_ = exec.Command("taskkill.exe", "/F", "/IM", "Uninstall.exe").Run()
+	time.Sleep(350 * time.Millisecond)
 }
 
-func performInstall(optDesktop, optStartMenu, optStartup, optLaunch bool, setStatus func(string)) error {
+// performInstall cleanly removes any old program binaries in %LOCALAPPDATA%\Programs\GoiHocSinh
+// (while NEVER touching %APPDATA%\GoiHocSinh\data.json so 100% of classes/students/history remain intact!)
+// and installs the fresh version.
+func performInstall(wipeOldFirst, optDesktop, optStartMenu, optStartup, optLaunch bool, setStatus func(string)) error {
 	installDir := defaultInstallDir()
-	setStatus("Đang đóng phiên bản cũ (nếu đang chạy)...")
+	setStatus("Đang đóng ứng dụng đang chạy để bảo toàn dữ liệu...")
 	closeRunningInstance()
 
-	setStatus("Đang giải nén tệp cài đặt vào máy tính...")
+	if wipeOldFirst {
+		setStatus("Đang xóa bộ tệp phiên bản cũ (Giữ nguyên 100% dữ liệu lớp học)...")
+		// Safely remove old program directory only (never %APPDATA%\GoiHocSinh!)
+		for attempt := 0; attempt < 4; attempt++ {
+			if err := os.RemoveAll(installDir); err == nil {
+				break
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+	}
+
+	setStatus("Đang cài đặt Gọi Học Sinh v" + models.AppVersion + "...")
 	if err := os.MkdirAll(installDir, 0o755); err != nil {
 		return fmt.Errorf("không thể tạo thư mục cài đặt: %w", err)
 	}
@@ -235,8 +273,7 @@ func performInstall(optDesktop, optStartMenu, optStartup, optLaunch bool, setSta
 		return fmt.Errorf("lỗi ghi biểu tượng: %w", err)
 	}
 
-	// Register in Windows 10 & Windows 11 Installed Apps / Control Panel (Programs and Features)
-	setStatus("Đang đăng ký vào Windows Control Panel & Installed Apps...")
+	setStatus("Đang cập nhật thông tin vào Windows Installed Apps...")
 	uk, _, err := registry.CreateKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Uninstall\GoiHocSinh`, registry.ALL_ACCESS)
 	if err == nil {
 		sizeKB := uint32(14500)
@@ -257,7 +294,6 @@ func performInstall(optDesktop, optStartMenu, optStartup, optLaunch bool, setSta
 		_ = uk.Close()
 	}
 
-	// Configure Windows 10 / 11 Startup Registry
 	if rk, _, err := registry.CreateKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Run`, registry.SET_VALUE); err == nil {
 		if optStartup {
 			_ = rk.SetStringValue("GoiHocSinh", fmt.Sprintf(`"%s" --autostart`, appExePath))
@@ -267,11 +303,10 @@ func performInstall(optDesktop, optStartMenu, optStartup, optLaunch bool, setSta
 		_ = rk.Close()
 	}
 
-	// Create OneDrive-aware Desktop & Start Menu Shortcuts + attempt Windows Taskbar Pin
-	setStatus("Đang tạo biểu tượng Desktop & ghim thanh Taskbar...")
+	setStatus("Đang làm mới biểu tượng Desktop & thanh Taskbar...")
 	_, _ = winintegration.CreateShortcutsAndTryPinTaskbar(appExePath, optDesktop, optStartMenu, true)
 
-	setStatus("Cài đặt hoàn tất!")
+	setStatus("Hoàn tất! Đang mở Gọi Học Sinh v" + models.AppVersion + "...")
 	if optLaunch {
 		_ = exec.Command(appExePath).Start()
 	}
@@ -285,6 +320,48 @@ func installerWndProc(hwnd uintptr, uMsg uint32, wParam, lParam uintptr) uintptr
 		clsStatic := u16("STATIC")
 		clsButton := u16("BUTTON")
 
+		if autoReinstallUI {
+			// Compact automatic clean-reinstall / upgrade progress UI!
+			verNote := "Đã phát hiện ứng dụng trên máy"
+			if oldVersionFound != "" {
+				verNote = fmt.Sprintf("Phát hiện bản cũ (v%s) trên máy", oldVersionFound)
+			}
+			lblTitle, _, _ := procCreateWinExW.Call(0, uintptr(unsafe.Pointer(clsStatic)),
+				uintptr(unsafe.Pointer(u16("Đang tự động cài lại Gọi Học Sinh v"+models.AppVersion))),
+				wsChild|wsVisible, 28, 24, 465, 32, hwnd, 0, hInst, 0)
+			setFont(lblTitle, hFontTitle)
+
+			lblSub, _, _ := procCreateWinExW.Call(0, uintptr(unsafe.Pointer(clsStatic)),
+				uintptr(unsafe.Pointer(u16(verNote+" — Hệ thống đang tự động gỡ bản cũ và cài đặt bản mới.\nToàn bộ danh sách lớp học và lịch sử gọi của thầy cô được giữ nguyên 100%!"))),
+				wsChild|wsVisible, 28, 62, 465, 44, hwnd, 0, hInst, 0)
+			setFont(lblSub, hFontSub)
+
+			hwndStatus, _, _ = procCreateWinExW.Call(0, uintptr(unsafe.Pointer(clsStatic)),
+				uintptr(unsafe.Pointer(u16("Đang bắt đầu quá trình cài đặt lại..."))),
+				wsChild|wsVisible, 28, 122, 465, 28, hwnd, 0, hInst, 0)
+			setFont(hwndStatus, hFontNormal)
+
+			// Kick off automatic clean reinstall immediately in background goroutine
+			go func() {
+				time.Sleep(250 * time.Millisecond)
+				_, _, prevStartup := detectExistingInstall()
+				useStartup := prevStartup || oldVersionFound == ""
+				setStatus := func(msg string) {
+					procSetWindowTextW.Call(hwndStatus, uintptr(unsafe.Pointer(u16(msg))))
+				}
+				err := performInstall(true, true, true, useStartup, true, setStatus)
+				if err != nil {
+					autoErrMessage = err.Error()
+					procPostMsgW.Call(hwnd, wmAppAutoFailed, 0, 0)
+					return
+				}
+				time.Sleep(650 * time.Millisecond)
+				procPostMsgW.Call(hwnd, wmAppAutoDone, 0, 0)
+			}()
+			return 0
+		}
+
+		// First-time clean machine Setup Wizard UI
 		lblTitle, _, _ := procCreateWinExW.Call(0, uintptr(unsafe.Pointer(clsStatic)),
 			uintptr(unsafe.Pointer(u16("Cài đặt Gọi Học Sinh v"+models.AppVersion))),
 			wsChild|wsVisible, 28, 22, 460, 32, hwnd, 0, hInst, 0)
@@ -335,6 +412,15 @@ func installerWndProc(hwnd uintptr, uMsg uint32, wParam, lParam uintptr) uintptr
 		setFont(hwndBtnCancel, hFontNormal)
 		return 0
 
+	case wmAppAutoDone:
+		procDestroyWin.Call(hwnd)
+		return 0
+
+	case wmAppAutoFailed:
+		procMessageBoxW.Call(hwnd, uintptr(unsafe.Pointer(u16("Không thể cập nhật tự động: "+autoErrMessage))), uintptr(unsafe.Pointer(u16("Lỗi cài đặt"))), 0x10)
+		procDestroyWin.Call(hwnd)
+		return 0
+
 	case wmCtlColorStat, wmCtlColorBtn:
 		return hWhiteBrush
 
@@ -357,7 +443,7 @@ func installerWndProc(hwnd uintptr, uMsg uint32, wParam, lParam uintptr) uintptr
 				procSetWindowTextW.Call(hwndStatus, uintptr(unsafe.Pointer(u16(msg))))
 			}
 
-			if err := performInstall(optD, optS, optU, optL, setStatus); err != nil {
+			if err := performInstall(false, optD, optS, optU, optL, setStatus); err != nil {
 				procMessageBoxW.Call(hwnd, uintptr(unsafe.Pointer(u16(err.Error()))), uintptr(unsafe.Pointer(u16("Lỗi cài đặt"))), 0x10)
 				procEnableWindow.Call(hwndBtnInstall, 1)
 				procEnableWindow.Call(hwndBtnCancel, 1)
@@ -384,12 +470,22 @@ func installerWndProc(hwnd uintptr, uMsg uint32, wParam, lParam uintptr) uintptr
 }
 
 func main() {
+	forceReinstall := false
 	for _, a := range os.Args[1:] {
 		s := strings.ToLower(strings.TrimSpace(a))
 		if s == "--silent" || s == "/s" {
-			_ = performInstall(true, true, true, true, func(string) {})
+			_ = performInstall(true, true, true, true, true, func(string) {})
 			return
 		}
+		if s == "--reinstall" || s == "--upgrade" {
+			forceReinstall = true
+		}
+	}
+
+	alreadyInstalled, prevVer, _ := detectExistingInstall()
+	if alreadyInstalled || forceReinstall {
+		autoReinstallUI = true
+		oldVersionFound = prevVer
 	}
 
 	runtime.LockOSThread()
@@ -420,16 +516,25 @@ func main() {
 	}
 	procRegClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 
-	winW, winH := int32(530), int32(385)
+	winW := int32(530)
+	winH := int32(385)
+	if autoReinstallUI {
+		winH = 205
+	}
 	scrW, _, _ := procGetSysMetrics.Call(smCxScreen)
 	scrH, _, _ := procGetSysMetrics.Call(smCyScreen)
 	posX := (int32(scrW) - winW) / 2
 	posY := (int32(scrH) - winH) / 2
 
+	title := "Trình cài đặt Gọi Học Sinh v" + models.AppVersion
+	if autoReinstallUI {
+		title = "Cập nhật Gọi Học Sinh v" + models.AppVersion
+	}
+
 	hwndMain, _, _ = procCreateWinExW.Call(
 		0,
 		uintptr(unsafe.Pointer(clsName)),
-		uintptr(unsafe.Pointer(u16("Trình cài đặt Gọi Học Sinh v"+models.AppVersion))),
+		uintptr(unsafe.Pointer(u16(title))),
 		wsOverlapped|wsCaption|wsSysMenu|wsMinimizeBox,
 		uintptr(posX), uintptr(posY), uintptr(winW), uintptr(winH),
 		0, 0, hInst, 0,

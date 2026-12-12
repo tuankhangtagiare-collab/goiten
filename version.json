@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "publishedAt": "2026-12-12",
-  "notes": "Cập nhật v1.2.0:\n- Thanh điều hướng tự động trượt gọn & giao diện tối ưu không gian sân khấu\n- Hỗ trợ chiếu thẳng sang TV / Máy chiếu & chế độ nổi trên PowerPoint\n- Chống đè tên học sinh khi lớp đông (100–240+ HS) & chuyển động mượt 120Hz\n- Thêm đồng hồ đếm ngược trả bài & chia nhóm thảo luận ngẫu nhiên",
-  "downloadUrl": "https://github.com/tuankhangtagiare-collab/goiten/releases/latest/download/GoiHocSinh-Setup.exe"
+  "notes": "Cập nhật v1.3.0:\n- Khắc phục triệt để lỗi tải cập nhật HTTP 404 & Setup tự động gỡ bản cũ cài lại không mất dữ liệu lớp\n- Thanh điều hướng tự động trượt gọn, chống đè tên khi lớp đông (100–240+ HS) & game mượt 120Hz\n- Hỗ trợ chiếu thẳng sang TV / Máy chiếu & thanh gọi nhỏ nổi đè trên slide PowerPoint\n- Thêm Điểm danh vắng mặt, Điểm cộng (Sao phát biểu), Gọi nhiều bạn cùng lúc & Ngân hàng câu hỏi bài cũ",
+  "downloadUrl": "https://raw.githubusercontent.com/tuankhangtagiare-collab/goiten/main/release/GoiHocSinh-Setup.exe"
 }

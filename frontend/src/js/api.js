@@ -35,6 +35,11 @@ window.API = (function () {
     updateStudent: (classId, studentId, newName) => backend().UpdateStudent(classId, studentId, newName),
     deleteStudent: (classId, studentId) => backend().DeleteStudent(classId, studentId),
     sortStudents: (classId, order) => backend().SortStudents(classId, order),
+    toggleStudentAbsent: (classId, studentId) => backend().ToggleStudentAbsent(classId, studentId),
+    clearClassAbsences: (classId) => backend().ClearClassAbsences(classId),
+    addStudentStars: (classId, studentId, delta) => backend().AddStudentStars(classId, studentId, delta),
+    resetClassStars: (classId) => backend().ResetClassStars(classId),
+    saveQuizQuestions: (questions) => backend().SaveQuizQuestions(questions || []),
 
     // Excel / CSV
     selectAndPreviewExcel: () => backend().SelectAndPreviewExcel(),
@@ -51,6 +56,7 @@ window.API = (function () {
     resetSession: (sessionKey) => backend().ResetSession(sessionKey || ''),
     resetAllSessions: () => backend().ResetAllSessions(),
     makeRandomGroups: (req, groupCount) => backend().MakeRandomGroups(req, groupCount || 4),
+    pickMultiple: (req, count) => backend().PickMultiple(req, count || 2),
 
     // Teacher Projector / PowerPoint Overlay / Shortcuts
     listMonitors: () => backend().ListMonitors(),

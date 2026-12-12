@@ -1,15 +1,17 @@
 package models
 
 // AppVersion is the current semantic version of Goi Hoc Sinh.
-const AppVersion = "1.2.0"
+const AppVersion = "1.3.0"
 
 // DefaultUpdateManifestURL points to version.json on the official GitHub repository.
 const DefaultUpdateManifestURL = "https://raw.githubusercontent.com/tuankhangtagiare-collab/goiten/main/version.json"
 
 // Student represents a single student in a class list.
 type Student struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Stars  int    `json:"stars,omitempty"`
+	Absent bool   `json:"absent,omitempty"`
 }
 
 // ClassList represents a saved classroom roster.
@@ -47,8 +49,9 @@ type Settings struct {
 	LaunchAtStartup   bool    `json:"launchAtStartup"`   // start automatically with Windows 10/11
 	StartMinimized    bool    `json:"startMinimized"`    // start hidden in tray on Windows boot
 	FirstRunCompleted bool    `json:"firstRunCompleted"` // false until initial setup wizard finishes
-	SkippedVersion    string  `json:"skippedVersion"`    // version user chose to skip
-	UpdateManifestURL string  `json:"updateManifestUrl"` // JSON manifest or GitHub release API URL
+	SkippedVersion    string   `json:"skippedVersion"`    // version user chose to skip
+	UpdateManifestURL string   `json:"updateManifestUrl"` // JSON manifest or GitHub release API URL
+	QuizQuestions     []string `json:"quizQuestions,omitempty"`
 }
 
 // SessionState tracks picked items in no-repeat mode per session key.
@@ -91,6 +94,18 @@ type PickResult struct {
 	Exhausted    bool            `json:"exhausted"`
 	HistoryEntry *HistoryEntry   `json:"historyEntry,omitempty"`
 	SessionKey   string          `json:"sessionKey"`
+	QuizQuestion string          `json:"quizQuestion,omitempty"`
+}
+
+// MultiPickResult holds multiple simultaneously selected candidates for board exercises.
+type MultiPickResult struct {
+	Winners    []PickCandidate `json:"winners"`
+	Questions  []string        `json:"questions,omitempty"`
+	TotalCount int             `json:"totalCount"`
+	UsedCount  int             `json:"usedCount"`
+	Remaining  int             `json:"remaining"`
+	Exhausted  bool            `json:"exhausted"`
+	SessionKey string          `json:"sessionKey"`
 }
 
 // SessionStatus summarizes remaining/used items for a session key.

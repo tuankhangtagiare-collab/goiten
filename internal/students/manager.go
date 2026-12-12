@@ -297,3 +297,91 @@ func vietnameseSortKey(fullName string) string {
 	// Vietnamese rosters sort by Given Name (last word) then Full Name
 	return parts[len(parts)-1] + " " + strings.Join(parts, " ")
 }
+
+// ToggleStudentAbsent marks or unmarks a student as absent for today's class session.
+func (m *Manager) ToggleStudentAbsent(classID, studentID string) (*models.ClassList, error) {
+	var updated *models.ClassList
+	err := m.store.Write(func(data *models.AppData) error {
+		for i := range data.Classes {
+			if data.Classes[i].ID == classID {
+				for j := range data.Classes[i].Students {
+					if data.Classes[i].Students[j].ID == studentID {
+						data.Classes[i].Students[j].Absent = !data.Classes[i].Students[j].Absent
+						cp := data.Classes[i]
+						updated = &cp
+						return nil
+					}
+				}
+				return ErrStudentMissing
+			}
+		}
+		return ErrClassNotFound
+	})
+	return updated, err
+}
+
+// ClearClassAbsences resets all students in a class back to present.
+func (m *Manager) ClearClassAbsences(classID string) (*models.ClassList, error) {
+	var updated *models.ClassList
+	err := m.store.Write(func(data *models.AppData) error {
+		for i := range data.Classes {
+			if data.Classes[i].ID == classID {
+				for j := range data.Classes[i].Students {
+					data.Classes[i].Students[j].Absent = false
+				}
+				cp := data.Classes[i]
+				updated = &cp
+				return nil
+			}
+		}
+		return ErrClassNotFound
+	})
+	return updated, err
+}
+
+// AddStudentStars increments or decrements a student's bonus participation stars.
+func (m *Manager) AddStudentStars(classID, studentID string, delta int) (*models.ClassList, error) {
+	var updated *models.ClassList
+	err := m.store.Write(func(data *models.AppData) error {
+		for i := range data.Classes {
+			if data.Classes[i].ID == classID {
+				for j := range data.Classes[i].Students {
+					if data.Classes[i].Students[j].ID == studentID {
+						next := data.Classes[i].Students[j].Stars + delta
+						if next < 0 {
+							next = 0
+						}
+						data.Classes[i].Students[j].Stars = next
+						data.Classes[i].UpdatedAt = nowStr()
+						cp := data.Classes[i]
+						updated = &cp
+						return nil
+					}
+				}
+				return ErrStudentMissing
+			}
+		}
+		return ErrClassNotFound
+	})
+	return updated, err
+}
+
+// ResetClassStars clears all bonus stars in a class (e.g. at the start of a new semester).
+func (m *Manager) ResetClassStars(classID string) (*models.ClassList, error) {
+	var updated *models.ClassList
+	err := m.store.Write(func(data *models.AppData) error {
+		for i := range data.Classes {
+			if data.Classes[i].ID == classID {
+				for j := range data.Classes[i].Students {
+					data.Classes[i].Students[j].Stars = 0
+				}
+				data.Classes[i].UpdatedAt = nowStr()
+				cp := data.Classes[i]
+				updated = &cp
+				return nil
+			}
+		}
+		return ErrClassNotFound
+	})
+	return updated, err
+}

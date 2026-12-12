@@ -307,6 +307,37 @@ func (a *App) SortStudents(classID, order string) (*models.ClassList, error) {
 	return a.students.SortStudents(classID, order)
 }
 
+func (a *App) ToggleStudentAbsent(classID, studentID string) (*models.ClassList, error) {
+	return a.students.ToggleStudentAbsent(classID, studentID)
+}
+
+func (a *App) ClearClassAbsences(classID string) (*models.ClassList, error) {
+	return a.students.ClearClassAbsences(classID)
+}
+
+func (a *App) AddStudentStars(classID, studentID string, delta int) (*models.ClassList, error) {
+	return a.students.AddStudentStars(classID, studentID, delta)
+}
+
+func (a *App) ResetClassStars(classID string) (*models.ClassList, error) {
+	return a.students.ResetClassStars(classID)
+}
+
+func (a *App) SaveQuizQuestions(questions []string) ([]string, error) {
+	cleaned := make([]string, 0, len(questions))
+	for _, q := range questions {
+		t := strings.TrimSpace(q)
+		if t != "" {
+			cleaned = append(cleaned, t)
+		}
+	}
+	err := a.store.Write(func(data *models.AppData) error {
+		data.Settings.QuizQuestions = cleaned
+		return nil
+	})
+	return cleaned, err
+}
+
 // --- Excel & CSV Import/Export ---
 
 func (a *App) SelectAndPreviewExcel() (*models.ExcelPreview, error) {
@@ -408,6 +439,10 @@ func (a *App) ResetAllSessions() error {
 
 func (a *App) MakeRandomGroups(req models.PickRequest, groupCount int) ([][]models.PickCandidate, error) {
 	return a.selection.MakeRandomGroups(req, groupCount)
+}
+
+func (a *App) PickMultiple(req models.PickRequest, count int) (*models.MultiPickResult, error) {
+	return a.selection.PickMultiple(req, count)
 }
 
 // --- Games Catalog ---

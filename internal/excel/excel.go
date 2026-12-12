@@ -223,19 +223,22 @@ func exportXLSX(cls *models.ClassList, destPath string) error {
 
 	_ = f.SetCellValue(sheet, "A1", "STT")
 	_ = f.SetCellValue(sheet, "B1", "Họ và tên")
+	_ = f.SetCellValue(sheet, "C1", "Điểm cộng (Sao)")
 	_ = f.SetColWidth(sheet, "A", "A", 8)
 	_ = f.SetColWidth(sheet, "B", "B", 34)
+	_ = f.SetColWidth(sheet, "C", "C", 18)
 
 	headerStyle, _ := f.NewStyle(&excelize.Style{
 		Font: &excelize.Font{Bold: true, Color: "#FFFFFF", Size: 11},
 		Fill: excelize.Fill{Type: "pattern", Color: []string{"#1E3A5F"}, Pattern: 1},
 	})
-	_ = f.SetCellStyle(sheet, "A1", "B1", headerStyle)
+	_ = f.SetCellStyle(sheet, "A1", "C1", headerStyle)
 
 	for i, st := range cls.Students {
 		row := i + 2
 		_ = f.SetCellValue(sheet, fmt.Sprintf("A%d", row), i+1)
 		_ = f.SetCellValue(sheet, fmt.Sprintf("B%d", row), st.Name)
+		_ = f.SetCellValue(sheet, fmt.Sprintf("C%d", row), st.Stars)
 	}
 
 	return f.SaveAs(destPath)
@@ -252,11 +255,11 @@ func exportCSV(cls *models.ClassList, destPath string) error {
 	_, _ = f.Write([]byte{0xEF, 0xBB, 0xBF})
 
 	w := csv.NewWriter(f)
-	if err := w.Write([]string{"STT", "Họ và tên"}); err != nil {
+	if err := w.Write([]string{"STT", "Họ và tên", "Điểm cộng (Sao)"}); err != nil {
 		return err
 	}
 	for i, st := range cls.Students {
-		if err := w.Write([]string{fmt.Sprintf("%d", i+1), st.Name}); err != nil {
+		if err := w.Write([]string{fmt.Sprintf("%d", i+1), st.Name, fmt.Sprintf("%d", st.Stars)}); err != nil {
 			return err
 		}
 	}

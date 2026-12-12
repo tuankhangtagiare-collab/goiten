@@ -246,12 +246,18 @@ window.Views = (function () {
       } catch (_) {}
     }
 
+    const absentCount = !isNumber && selectedClass
+      ? (selectedClass.students || []).filter((s) => s.absent).length
+      : 0;
+
     const candidates = isNumber
       ? Array.from({ length: Math.max(0, st.rangeMax - st.rangeMin + 1) }, (_, i) => {
           const n = String(st.rangeMin + i);
           return { id: n, label: n };
         })
-      : (selectedClass ? selectedClass.students : []).map((s) => ({ id: s.id, label: s.name }));
+      : (selectedClass ? selectedClass.students : [])
+          .filter((s) => !s.absent)
+          .map((s) => ({ id: s.id, label: s.name }));
 
     const usedSet = new Set(status.usedIds || []);
     const availableCandidates =
@@ -402,7 +408,7 @@ window.Views = (function () {
                   </div>
                 `
                 : `
-                  <select id="pickerClassSelect" class="select" style="width:205px;min-height:34px;padding:4px 10px;font-weight:600;">
+                  <select id="pickerClassSelect" class="select" style="width:195px;min-height:34px;padding:4px 10px;font-weight:600;">
                     ${
                       st.classes.length === 0
                         ? '<option value="">-- Chưa có lớp nào --</option>'
@@ -414,6 +420,14 @@ window.Views = (function () {
                             .join('')
                     }
                   </select>
+                  ${
+                    selectedClass
+                      ? `<button class="btn btn-secondary btn-sm ${absentCount > 0 ? 'btn-tv-active' : ''}" id="btnAttendanceQuick" style="min-height:32px;padding:0 9px;" type="button" title="Đánh dấu học sinh nghỉ học hôm nay để không bị gọi trúng">
+                          ${svg('userCheck', 14)}
+                          <span>${absentCount > 0 ? `Vắng ${absentCount}` : 'Điểm danh'}</span>
+                        </button>`
+                      : ''
+                  }
                 `
             }
             <div class="segmented" role="group" aria-label="Chế độ gọi">
@@ -477,7 +491,17 @@ window.Views = (function () {
             <div class="winner-card">
               <div class="winner-eyebrow">${svg('award', 15)} Kết quả ngẫu nhiên</div>
               <div class="winner-name" id="winnerName">—</div>
-              <div class="winner-meta" id="winnerMeta"></div>
+              <div id="winnerQuizBox" class="hidden" style="margin:10px auto 12px;padding:10px 16px;border-radius:12px;background:#EFF6FF;border:1.5px solid #93C5FD;color:#1E3A8A;font-size:16px;font-weight:700;max-width:560px;"></div>
+              <div class="winner-meta" id="winnerMeta" style="margin-bottom:14px;"></div>
+              ${
+                !isNumber && selectedClass
+                  ? `<div id="winnerStarRow" style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:18px;flex-wrap:wrap;">
+                      <button class="btn btn-secondary btn-sm" id="btnAwardStar1" style="background:#FFFBEB;border-color:#F59E0B;color:#B45309;font-weight:700;" type="button">${svg('star', 14)} +1 Điểm cộng phát biểu</button>
+                      <button class="btn btn-secondary btn-sm" id="btnAwardStar2" style="background:#FEF3C7;border-color:#D97706;color:#92400E;font-weight:700;" type="button">${svg('star', 14)} +2 Xuất sắc</button>
+                      <span id="winnerStarBadge" class="badge badge-warning hidden"></span>
+                    </div>`
+                  : ''
+              }
               <div class="winner-actions">
                 <button class="btn btn-mint btn-lg" id="btnOverlayNext" type="button">${svg('play', 18)} Gọi lượt tiếp theo</button>
                 <button class="btn btn-secondary btn-lg" id="btnOverlaySkip" type="button">${svg('skip', 17)} Bỏ qua kết quả này</button>
@@ -643,28 +667,117 @@ window.Views = (function () {
       }
     });
 
-    // Bind "Hỗ trợ GV" (Teacher Classroom Toolkit: Timer + Random Group Generator + PowerPoint Guide)
+    // Bind Quick Attendance modal (Điểm danh vắng mặt trong tiết học)
+    const attBtn = container.querySelector('#btnAttendanceQuick');
+    if (attBtn && selectedClass) {
+      attBtn.addEventListener('click', () => {
+        const renderAttList = (cls) => {
+          if (!cls.students || cls.students.length === 0) {
+            return '<p style="color:var(--color-fg-muted);">Lớp chưa có học sinh nào.</p>';
+          }
+          return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;max-height:340px;overflow-y:auto;">
+            ${cls.students
+              .map(
+                (stu, idx) => `
+              <button type="button" data-att-stu="${esc(stu.id)}" style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:10px;border:1.5px solid ${
+                stu.absent ? '#EF4444' : 'var(--color-border)'
+              };background:${stu.absent ? '#FEF2F2' : '#FFFFFF'};text-align:left;">
+                <span style="font-weight:600;font-size:13.5px;${stu.absent ? 'text-decoration:line-through;color:#DC2626;' : ''}">${idx + 1}. ${esc(stu.name)}</span>
+                <span class="badge ${stu.absent ? 'badge-warning' : 'badge-mint'}" style="font-size:11px;">${stu.absent ? 'Vắng' : 'Có mặt'}</span>
+              </button>`
+              )
+              .join('')}
+          </div>`;
+        };
+
+        openModal({
+          title: `Điểm danh hôm nay – ${selectedClass.name}`,
+          wide: true,
+          bodyHTML: `
+            <p style="font-size:13.5px;color:var(--color-fg-secondary);">Nhấp vào tên học sinh nghỉ học hôm nay để tạm thời <strong>không gọi trúng</strong> trong tiết dạy (không xóa tên khỏi lớp):</p>
+            <div id="attModalGrid">${renderAttList(selectedClass)}</div>
+          `,
+          footerHTML: `
+            <button class="btn btn-secondary" id="btnAttClearAll" type="button">Đặt lại: Có mặt cả lớp</button>
+            <button class="btn btn-primary" id="btnAttDone" type="button">Xong</button>
+          `,
+          onMount: (root) => {
+            const grid = root.querySelector('#attModalGrid');
+            grid.addEventListener('click', async (ev) => {
+              const b = ev.target.closest('[data-att-stu]');
+              if (!b) return;
+              const sid = b.getAttribute('data-att-stu');
+              const updated = await window.API.toggleStudentAbsent(selectedClass.id, sid);
+              syncClassInState(updated);
+              selectedClass = updated;
+              grid.innerHTML = renderAttList(updated);
+            });
+            root.querySelector('#btnAttClearAll').addEventListener('click', async () => {
+              const updated = await window.API.clearClassAbsences(selectedClass.id);
+              syncClassInState(updated);
+              selectedClass = updated;
+              grid.innerHTML = renderAttList(updated);
+              toast('Đã đặt lại có mặt đầy đủ cả lớp.', 'success');
+            });
+            root.querySelector('#btnAttDone').addEventListener('click', () => {
+              closeModal();
+              renderPicker(container, targetType);
+            });
+          },
+        });
+      });
+    }
+
+    // Refresh picker when closing attendance modal if absences changed
+    const origClose = window.UI.closeModal;
+    // Bind "Hỗ trợ GV" (Teacher Classroom Toolkit: PowerPoint TV + Multi-Pick + Oral Quiz Bank + Timer + Group Maker)
     container.querySelector('#btnTeacherTools').addEventListener('click', () => {
+      const curQuestions = (st.settings.quizQuestions || []).join('\n');
       openModal({
         title: 'Bộ công cụ hỗ trợ Giáo viên trên lớp',
         wide: true,
         bodyHTML: `
-          <div style="display:flex;flex-direction:column;gap:18px;">
+          <div style="display:flex;flex-direction:column;gap:14px;">
             <!-- Section 1: PowerPoint & TV Helper -->
-            <div style="padding:14px 16px;border-radius:12px;background:var(--color-accent-soft);border:1px solid rgba(37,99,235,0.2);">
+            <div style="padding:12px 15px;border-radius:12px;background:var(--color-accent-soft);border:1px solid rgba(37,99,235,0.2);">
               <div style="font-weight:700;color:var(--color-primary);margin-bottom:4px;">1. Trình chiếu song song với PowerPoint trên TV / Máy chiếu</div>
-              <p style="font-size:13px;color:var(--color-fg-secondary);margin-bottom:10px;">
-                Khi máy tính cắm cáp HDMI ra TV ở chế độ mở rộng (Extend — màn giáo viên xem ghi chú, màn TV chiếu slide), bấm <strong>Đưa lên TV / PPT</strong> để đẩy thẳng trò chơi sang màn hình TV đè lên trên PowerPoint cho cả lớp cùng xem!
+              <p style="font-size:12.5px;color:var(--color-fg-secondary);margin-bottom:8px;">
+                Đẩy thẳng cửa sổ trò chơi sang màn hình TV (chế độ Extend) hoặc thu thành thanh nhỏ nổi đè lên trên slide PowerPoint để học sinh dưới lớp xem trực tiếp!
               </p>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button class="btn btn-primary btn-sm" id="toolPushTV" type="button">${svg('tv', 14)} ${st.onProjector ? 'Thu về màn hình Laptop' : 'Đưa toàn bộ Game sang TV'}</button>
-                <button class="btn btn-mint btn-sm" id="toolMiniBar" type="button">${svg('pip', 14)} Bật thanh gọi nhỏ nổi trên slide PowerPoint</button>
+                <button class="btn btn-mint btn-sm" id="toolMiniBar" type="button">${svg('pip', 14)} Thanh gọi nhỏ nổi trên slide PowerPoint</button>
               </div>
             </div>
 
-            <!-- Section 2: Classroom Countdown Timer -->
-            <div style="padding:14px 16px;border-radius:12px;background:var(--color-surface-subtle);border:1px solid var(--color-border);">
-              <div style="font-weight:700;margin-bottom:8px;">2. Đồng hồ đếm ngược trả bài / thảo luận (hiện góc sân khấu + chuông báo)</div>
+            <!-- Section 2: Multi-Student Board Pick -->
+            <div style="padding:12px 15px;border-radius:12px;background:var(--color-mint-soft);border:1px solid rgba(5,150,105,0.22);">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                <div style="font-weight:700;color:#065F46;">2. Gọi nhiều học sinh lên bảng cùng lúc</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${[2, 3, 4, 5, 6]
+                    .map((n) => `<button class="btn btn-mint btn-sm" data-multi-pick="${n}" type="button">${svg('users', 13)} Gọi ${n} bạn</button>`)
+                    .join('')}
+                </div>
+              </div>
+              <div id="toolMultiOutput"></div>
+            </div>
+
+            <!-- Section 3: Oral Quiz Question Bank -->
+            <div style="padding:12px 15px;border-radius:12px;background:var(--color-surface-subtle);border:1px solid var(--color-border);">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                <div style="font-weight:700;">3. Câu hỏi kiểm tra bài cũ đính kèm khi gọi tên (${(st.settings.quizQuestions || []).length} câu)</div>
+                <div style="display:flex;gap:6px;">
+                  <button class="btn btn-primary btn-sm" id="toolSaveQuiz" type="button">Lưu câu hỏi</button>
+                  <button class="btn btn-ghost btn-sm" id="toolClearQuiz" type="button">Xóa hết</button>
+                </div>
+              </div>
+              <textarea id="toolQuizInput" class="textarea" rows="3" style="min-height:74px;font-size:13px;" placeholder="Mỗi dòng 1 câu hỏi (nếu có nhập, mỗi khi gọi trúng học sinh sẽ tự bốc ngẫu nhiên 1 câu hỏi hiện lên màn hình)...">${esc(curQuestions)}</textarea>
+            </div>
+
+            <!-- Section 4: Classroom Countdown Timer -->
+            <div style="padding:12px 15px;border-radius:12px;background:var(--color-surface-subtle);border:1px solid var(--color-border);">
+              <div style="font-weight:700;margin-bottom:8px;">4. Đồng hồ đếm ngược trả bài / thảo luận (hiện góc sân khấu + chuông báo)</div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 ${[
                   [30, '30 giây'],
@@ -679,37 +792,90 @@ window.Views = (function () {
               </div>
             </div>
 
-            <!-- Section 3: Random Group Generator -->
-            <div style="padding:14px 16px;border-radius:12px;background:var(--color-surface-subtle);border:1px solid var(--color-border);">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-                <div style="font-weight:700;">3. Chia nhóm thảo luận ngẫu nhiên công bằng</div>
+            <!-- Section 5: Random Group Generator -->
+            <div style="padding:12px 15px;border-radius:12px;background:var(--color-surface-subtle);border:1px solid var(--color-border);">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+                <div style="font-weight:700;">5. Chia nhóm thảo luận ngẫu nhiên công bằng</div>
                 <div style="display:flex;align-items:center;gap:8px;">
-                  <label style="font-size:13px;">Số nhóm:</label>
-                  <select id="toolGroupCount" class="select" style="width:96px;min-height:34px;">
+                  <select id="toolGroupCount" class="select" style="width:96px;min-height:33px;">
                     ${[2, 3, 4, 5, 6, 8, 10].map((n) => `<option value="${n}" ${n === 4 ? 'selected' : ''}>${n} nhóm</option>`).join('')}
                   </select>
                   <button class="btn btn-primary btn-sm" id="toolRunGroups" type="button">${svg('sparkles', 14)} Chia nhóm ngay</button>
                 </div>
               </div>
-              <div id="toolGroupsOutput" style="max-height:260px;overflow-y:auto;"></div>
+              <div id="toolGroupsOutput" style="max-height:220px;overflow-y:auto;"></div>
             </div>
           </div>
         `,
         footerHTML: `<button class="btn btn-secondary" data-close-modal type="button">Đóng</button>`,
         onMount: (root) => {
           root.querySelector('#toolPushTV').addEventListener('click', () => {
-            closeModal();
+            origClose();
             container.querySelector('#btnSendToTV').click();
           });
           root.querySelector('#toolMiniBar').addEventListener('click', () => {
-            closeModal();
+            origClose();
             container.querySelector('#btnMiniPPT').click();
+          });
+          root.querySelectorAll('[data-multi-pick]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const cnt = Number(btn.getAttribute('data-multi-pick')) || 2;
+              const out = root.querySelector('#toolMultiOutput');
+              try {
+                const res = await window.API.pickMultiple(
+                  {
+                    targetType,
+                    classId: isNumber ? '' : st.selectedClassId,
+                    rangeMin: st.rangeMin,
+                    rangeMax: st.rangeMax,
+                    mode: st.mode,
+                    gameId: st.selectedGameId,
+                  },
+                  cnt
+                );
+                window.SoundFX.fanfare();
+                out.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:6px;">
+                  ${res.winners
+                    .map(
+                      (w, idx) => `
+                    <div style="background:#FFFFFF;border:2px solid var(--color-mint);border-radius:12px;padding:10px 12px;text-align:center;">
+                      <div style="font-size:11.5px;font-weight:700;color:var(--color-mint);">BẠN THỨ ${idx + 1}</div>
+                      <div style="font-size:18px;font-weight:800;color:var(--color-primary);margin-top:2px;">${esc(isNumber ? 'Số ' + w.label : w.label)}</div>
+                      ${
+                        res.questions && res.questions[idx]
+                          ? `<div style="font-size:12px;color:#1D4ED8;margin-top:4px;font-weight:600;">${esc(res.questions[idx])}</div>`
+                          : ''
+                      }
+                    </div>`
+                    )
+                    .join('')}
+                </div>`;
+              } catch (err) {
+                toast(String(err && err.message ? err.message : err), 'warning');
+              }
+            });
+          });
+          root.querySelector('#toolSaveQuiz').addEventListener('click', async () => {
+            const lines = root
+              .querySelector('#toolQuizInput')
+              .value.split(/\r?\n/)
+              .map((x) => x.trim())
+              .filter(Boolean);
+            const saved = await window.API.saveQuizQuestions(lines);
+            st.settings.quizQuestions = saved;
+            toast(`Đã lưu ${saved.length} câu hỏi kiểm tra bài cũ!`, 'success');
+          });
+          root.querySelector('#toolClearQuiz').addEventListener('click', async () => {
+            root.querySelector('#toolQuizInput').value = '';
+            const saved = await window.API.saveQuizQuestions([]);
+            st.settings.quizQuestions = saved;
+            toast('Đã xóa danh sách câu hỏi đính kèm.', 'info');
           });
           root.querySelectorAll('[data-start-timer]').forEach((b) => {
             b.addEventListener('click', () => {
               const sec = Number(b.getAttribute('data-start-timer'));
               startClassroomTimer(sec);
-              closeModal();
+              origClose();
               if (sec > 0) toast(`Đã bật đồng hồ đếm ngược ${formatTimer(sec)}!`, 'success');
             });
           });
@@ -781,10 +947,26 @@ window.Views = (function () {
           st.historyCount = (typeof st.historyCount === 'number' ? st.historyCount : 0) + 1;
         }
 
-        // Show big winner overlay
+        // Show big winner overlay (+ optional attached Quiz Question & Bonus Star buttons!)
         const nameEl = container.querySelector('#winnerName');
         const metaEl = container.querySelector('#winnerMeta');
+        const quizEl = container.querySelector('#winnerQuizBox');
+        const starBadge = container.querySelector('#winnerStarBadge');
         if (nameEl) nameEl.textContent = isNumber ? `Số ${res.winner.label}` : res.winner.label;
+        if (quizEl) {
+          if (res.quizQuestion) {
+            quizEl.textContent = 'Câu hỏi: ' + res.quizQuestion;
+            quizEl.classList.remove('hidden');
+          } else {
+            quizEl.classList.add('hidden');
+          }
+        }
+        if (starBadge && !isNumber && selectedClass) {
+          const stuObj = (selectedClass.students || []).find((x) => x.id === res.winner.id);
+          const curStars = stuObj ? stuObj.stars || 0 : 0;
+          starBadge.textContent = `Tổng sao hiện tại: ★ ${curStars}`;
+          starBadge.classList.toggle('hidden', curStars === 0);
+        }
         if (metaEl) {
           metaEl.textContent =
             st.mode === 'no_repeat'
@@ -858,6 +1040,33 @@ window.Views = (function () {
       container.querySelector('#winnerOverlay').classList.add('hidden');
     });
     container.querySelector('#btnSkipLast').addEventListener('click', skipLast);
+
+    // Bind +1 / +2 Bonus Star award buttons on Winner Card
+    const bindStarReward = (btnId, delta) => {
+      const b = container.querySelector(btnId);
+      if (!b || isNumber || !selectedClass) return;
+      b.addEventListener('click', async () => {
+        if (!st.lastPick) return;
+        try {
+          const updated = await window.API.addStudentStars(selectedClass.id, st.lastPick.winner.id, delta);
+          syncClassInState(updated);
+          selectedClass = updated;
+          const stuObj = (updated.students || []).find((x) => x.id === st.lastPick.winner.id);
+          const total = stuObj ? stuObj.stars || 0 : delta;
+          const badgeEl = container.querySelector('#winnerStarBadge');
+          if (badgeEl) {
+            badgeEl.textContent = `Tổng sao hiện tại: ★ ${total}`;
+            badgeEl.classList.remove('hidden');
+          }
+          window.SoundFX.fanfare();
+          toast(`Đã tặng +${delta} sao cho ${st.lastPick.winner.label} (Tổng: ${total} sao)!`, 'success');
+        } catch (err) {
+          toast('Không thể cộng điểm: ' + err, 'error');
+        }
+      });
+    };
+    bindStarReward('#btnAwardStar1', 1);
+    bindStarReward('#btnAwardStar2', 2);
 
     container.querySelector('#btnResetSession').addEventListener('click', async () => {
       if (st.isPicking) return;
@@ -984,7 +1193,9 @@ window.Views = (function () {
                     <input type="search" class="input" id="stuSearch" placeholder="Tìm kiếm học sinh trong lớp..." value="${esc(st.studentSearchQuery)}" />
                   </div>
                   <div class="toolbar-group">
-                    <button class="btn btn-secondary btn-sm" id="stuSortAsc" type="button">${svg('sort', 14)} Sắp xếp A–Z</button>
+                    <button class="btn btn-secondary btn-sm" id="stuClearAbsent" type="button" title="Đặt lại cả lớp có mặt">Bỏ đánh dấu vắng</button>
+                    <button class="btn btn-secondary btn-sm" id="stuResetStars" type="button" title="Đặt lại điểm cộng về 0">Đặt lại Sao</button>
+                    <button class="btn btn-secondary btn-sm" id="stuSortAsc" type="button">${svg('sort', 14)} A–Z</button>
                     <button class="btn btn-secondary btn-sm" id="stuSortDesc" type="button">${svg('sort', 14)} Z–A</button>
                   </div>
                 </div>
@@ -1000,18 +1211,30 @@ window.Views = (function () {
                         <table class="data-table">
                           <thead>
                             <tr>
-                              <th style="width:68px;">STT</th>
+                              <th style="width:60px;">STT</th>
                               <th>Họ và tên học sinh</th>
-                              <th style="width:140px;text-align:right;">Thao tác</th>
+                              <th style="width:150px;text-align:center;">Điểm cộng (Sao)</th>
+                              <th style="width:110px;text-align:center;">Điểm danh</th>
+                              <th style="width:110px;text-align:right;">Thao tác</th>
                             </tr>
                           </thead>
                           <tbody>
                             ${filteredStudents
                               .map(
                                 (s, idx) => `
-                              <tr>
+                              <tr style="${s.absent ? 'opacity:0.58;background:#FEF2F2;' : ''}">
                                 <td class="tabular-nums" style="color:var(--color-fg-muted);font-weight:600;">${idx + 1}</td>
-                                <td style="font-weight:600;color:var(--color-fg);">${esc(s.name)}</td>
+                                <td style="font-weight:600;color:var(--color-fg);${s.absent ? 'text-decoration:line-through;' : ''}">${esc(s.name)}</td>
+                                <td style="text-align:center;">
+                                  <div style="display:inline-flex;align-items:center;gap:6px;">
+                                    <button class="btn btn-secondary btn-icon" style="width:26px;height:26px;min-height:26px;" data-star-stu="${esc(s.id)}" data-star-delta="-1" type="button">−</button>
+                                    <span class="badge badge-warning tabular-nums" style="min-width:48px;justify-content:center;">★ ${s.stars || 0}</span>
+                                    <button class="btn btn-secondary btn-icon" style="width:26px;height:26px;min-height:26px;" data-star-stu="${esc(s.id)}" data-star-delta="1" type="button">+</button>
+                                  </div>
+                                </td>
+                                <td style="text-align:center;">
+                                  <button class="badge ${s.absent ? 'badge-warning' : 'badge-mint'}" style="cursor:pointer;border:none;" data-absent-stu="${esc(s.id)}" type="button">${s.absent ? 'Vắng mặt' : 'Có mặt'}</button>
+                                </td>
                                 <td style="text-align:right;">
                                   <button class="btn btn-ghost btn-icon" data-edit-stu="${esc(s.id)}" data-stu-name="${esc(s.name)}" title="Sửa tên" type="button">${svg('edit', 15)}</button>
                                   <button class="btn btn-ghost btn-icon" style="color:var(--color-danger);" data-del-stu="${esc(s.id)}" title="Xóa học sinh" type="button">${svg('trash', 15)}</button>
@@ -1179,13 +1402,27 @@ window.Views = (function () {
       } else {
         const editIcon = svg('edit', 15);
         const trashIcon = svg('trash', 15);
-        tableSec.innerHTML = `<div class="table-wrap" style="max-height:calc(100vh - 330px);overflow-y:auto;"><table class="data-table"><thead><tr><th style="width:68px;">STT</th><th>Họ và tên học sinh</th><th style="width:140px;text-align:right;">Thao tác</th></tr></thead><tbody>${list
+        tableSec.innerHTML = `<div class="table-wrap" style="max-height:calc(100vh - 330px);overflow-y:auto;"><table class="data-table"><thead><tr><th style="width:60px;">STT</th><th>Họ và tên học sinh</th><th style="width:150px;text-align:center;">Điểm cộng (Sao)</th><th style="width:110px;text-align:center;">Điểm danh</th><th style="width:110px;text-align:right;">Thao tác</th></tr></thead><tbody>${list
           .map(
             (s, idx) =>
-              `<tr><td class="tabular-nums" style="color:var(--color-fg-muted);font-weight:600;">${idx + 1}</td><td style="font-weight:600;color:var(--color-fg);">${esc(s.name)}</td><td style="text-align:right;"><button class="btn btn-ghost btn-icon" data-edit-stu="${esc(s.id)}" data-stu-name="${esc(s.name)}" title="Sửa tên" type="button">${editIcon}</button><button class="btn btn-ghost btn-icon" style="color:var(--color-danger);" data-del-stu="${esc(s.id)}" title="Xóa học sinh" type="button">${trashIcon}</button></td></tr>`
+              `<tr style="${s.absent ? 'opacity:0.58;background:#FEF2F2;' : ''}"><td class="tabular-nums" style="color:var(--color-fg-muted);font-weight:600;">${idx + 1}</td><td style="font-weight:600;color:var(--color-fg);${s.absent ? 'text-decoration:line-through;' : ''}">${esc(s.name)}</td><td style="text-align:center;"><div style="display:inline-flex;align-items:center;gap:6px;"><button class="btn btn-secondary btn-icon" style="width:26px;height:26px;min-height:26px;" data-star-stu="${esc(s.id)}" data-star-delta="-1" type="button">−</button><span class="badge badge-warning tabular-nums" style="min-width:48px;justify-content:center;">★ ${s.stars || 0}</span><button class="btn btn-secondary btn-icon" style="width:26px;height:26px;min-height:26px;" data-star-stu="${esc(s.id)}" data-star-delta="1" type="button">+</button></div></td><td style="text-align:center;"><button class="badge ${s.absent ? 'badge-warning' : 'badge-mint'}" style="cursor:pointer;border:none;" data-absent-stu="${esc(s.id)}" type="button">${s.absent ? 'Vắng mặt' : 'Có mặt'}</button></td><td style="text-align:right;"><button class="btn btn-ghost btn-icon" data-edit-stu="${esc(s.id)}" data-stu-name="${esc(s.name)}" title="Sửa tên" type="button">${editIcon}</button><button class="btn btn-ghost btn-icon" style="color:var(--color-danger);" data-del-stu="${esc(s.id)}" title="Xóa học sinh" type="button">${trashIcon}</button></td></tr>`
           )
           .join('')}</tbody></table></div>`;
       }
+    });
+
+    container.querySelector('#stuClearAbsent').addEventListener('click', async () => {
+      const updated = await window.API.clearClassAbsences(activeClass.id);
+      syncClassInState(updated);
+      toast('Đã đặt lại có mặt cả lớp.', 'success');
+      renderClasses(container);
+    });
+
+    container.querySelector('#stuResetStars').addEventListener('click', async () => {
+      const updated = await window.API.resetClassStars(activeClass.id);
+      syncClassInState(updated);
+      toast('Đã đặt lại điểm cộng (Sao) của lớp về 0.', 'info');
+      renderClasses(container);
     });
 
     // Sort
@@ -1241,8 +1478,27 @@ window.Views = (function () {
       });
     });
 
-    // Single delegated listener for Edit & Delete across 200+ students
+    // Single delegated listener for Stars, Attendance, Edit & Delete across 200+ students
     tableSec.addEventListener('click', async (e) => {
+      const starBtn = e.target.closest('[data-star-stu]');
+      if (starBtn) {
+        const stuId = starBtn.getAttribute('data-star-stu');
+        const delta = Number(starBtn.getAttribute('data-star-delta')) || 1;
+        const updated = await window.API.addStudentStars(activeClass.id, stuId, delta);
+        syncClassInState(updated);
+        renderClasses(container);
+        return;
+      }
+
+      const absBtn = e.target.closest('[data-absent-stu]');
+      if (absBtn) {
+        const stuId = absBtn.getAttribute('data-absent-stu');
+        const updated = await window.API.toggleStudentAbsent(activeClass.id, stuId);
+        syncClassInState(updated);
+        renderClasses(container);
+        return;
+      }
+
       const editBtn = e.target.closest('[data-edit-stu]');
       if (editBtn) {
         const stuId = editBtn.getAttribute('data-edit-stu');
