@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"goi-hoc-sinh/internal/games"
 	"goi-hoc-sinh/internal/history"
 	"goi-hoc-sinh/internal/models"
+	"goi-hoc-sinh/internal/projector"
 	"goi-hoc-sinh/internal/selection"
 	"goi-hoc-sinh/internal/storage"
 	"goi-hoc-sinh/internal/students"
@@ -34,6 +37,11 @@ type App struct {
 	miniMode   bool
 	onProjector bool
 	forceQuit  atomic.Bool
+
+	hub         *projector.Hub
+	projMu      sync.Mutex
+	projCmd     *exec.Cmd
+	projRunning bool
 }
 
 // NewApp initializes storage and all domain managers.
@@ -47,6 +55,7 @@ func NewApp() (*App, error) {
 		students:  students.NewManager(store),
 		selection: selection.NewEngine(store),
 		history:   history.NewManager(store),
+		hub:       projector.New(),
 	}, nil
 }
 
@@ -73,6 +82,7 @@ func (a *App) startup(ctx context.Context) {
 		OnQuit: func() {
 			a.QuitApp()
 		},
+		OnHotkey: a.onHotkey,
 	})
 }
 
@@ -102,6 +112,8 @@ func (a *App) beforeClose(ctx context.Context) (prevent bool) {
 
 func (a *App) shutdown(ctx context.Context) {
 	_ = a.store.Flush()
+	a.StopProjector()
+	a.hub.Close()
 	if a.tray != nil {
 		a.tray.Stop()
 	}
@@ -511,6 +523,9 @@ func (a *App) SaveSettings(settings models.Settings) (models.Settings, error) {
 		if data.Settings.FirstRunCompleted {
 			settings.FirstRunCompleted = true
 		}
+		if settings.QuizQuestions == nil {
+			settings.QuizQuestions = data.Settings.QuizQuestions
+		}
 		data.Settings = settings
 		return nil
 	})
@@ -643,12 +658,19 @@ func (a *App) SetMiniOverlayMode(enabled bool, preferProjector bool) (bool, erro
 		return true, err
 	}
 
-	// Restore full window
+	// Restore full window cleanly on the teacher's primary monitor (never lock TopMost or overflow)
 	a.miniMode = false
-	a.alwaysTop = a.onProjector
+	a.onProjector = false
+	a.alwaysTop = false
 	runtime.WindowSetMinSize(a.ctx, 960, 640)
-	curIdx := winintegration.CurrentMonitorIndex()
-	_, err := winintegration.MoveToMonitor(curIdx, a.onProjector, a.onProjector)
+	priIdx := 0
+	for _, m := range winintegration.ListMonitors() {
+		if m.IsPrimary {
+			priIdx = m.Index
+			break
+		}
+	}
+	_, err := winintegration.MoveToMonitor(priIdx, false, false)
 	return false, err
 }
 

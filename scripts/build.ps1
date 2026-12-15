@@ -4,7 +4,7 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 
-Write-Host "=== GOI HOC SINH v1.3.0 - PRODUCTION WINDOWS BUILD ===" -ForegroundColor Cyan
+Write-Host "=== GOI HOC SINH v1.4.0 - PRODUCTION WINDOWS BUILD ===" -ForegroundColor Cyan
 
 # Locate Go binary
 $GoExe = Get-Command go -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
@@ -39,7 +39,9 @@ if ($PyExe -and (Test-Path "build\appicon.ico") -and (Test-Path "scripts\gen_sys
 
 Write-Host "[3/6] Tidying Go modules & running unit tests..."
 & $GoExe mod tidy
+if ($LASTEXITCODE -ne 0) { throw "go mod tidy failed" }
 & $GoExe test ./internal/...
+if ($LASTEXITCODE -ne 0) { throw "go test failed" }
 
 $OutputDir = Join-Path $ProjectRoot "build\bin"
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
@@ -51,9 +53,11 @@ $env:CGO_ENABLED = "0"
 
 Write-Host "[4/6] Building main application GoiHocSinh.exe..."
 & $GoExe build -tags "desktop,production" -ldflags "-H windowsgui -s -w" -o $ExePath .
+if ($LASTEXITCODE -ne 0) { throw "go build GoiHocSinh.exe failed" }
 
 Write-Host "[5/6] Building Uninstall.exe & compressing installer payload..."
 & $GoExe build -ldflags "-H windowsgui -s -w" -o $UninstPath .\cmd\uninstaller
+if ($LASTEXITCODE -ne 0) { throw "go build Uninstall.exe failed" }
 
 $PayloadDir = Join-Path $ProjectRoot "cmd\installer\payload"
 New-Item -ItemType Directory -Force -Path $PayloadDir | Out-Null
@@ -73,6 +77,7 @@ Copy-Item -Force "build\appicon.ico" (Join-Path $PayloadDir "appicon.ico")
 
 Write-Host "[6/6] Building standalone Windows 10/11 Installer GoiHocSinh-Setup.exe..."
 & $GoExe build -ldflags "-H windowsgui -s -w" -o $SetupPath .\cmd\installer
+if ($LASTEXITCODE -ne 0) { throw "go build GoiHocSinh-Setup.exe failed" }
 
 # Clean temporary payload .gz files so repo stays lightweight
 Remove-Item -Force $UninstPath -ErrorAction SilentlyContinue

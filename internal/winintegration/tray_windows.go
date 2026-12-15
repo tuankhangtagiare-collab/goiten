@@ -124,6 +124,7 @@ type TrayCallbacks struct {
 	OnOpen        func()
 	OnCheckUpdate func()
 	OnQuit        func()
+	OnHotkey      func(id int)
 }
 
 // Tray manages a native Windows 10 / 11 Notification Area (System Tray) icon.
@@ -176,6 +177,7 @@ func StartTray(cb TrayCallbacks) *Tray {
 		t.hwnd = hwnd
 		t.hIcon = loadTrayIcon(hInst)
 		t.addIcon()
+		registerHotkeys(hwnd)
 		close(ready)
 
 		var m msg
@@ -349,6 +351,12 @@ func trayWndProc(hwnd uintptr, uMsg uint32, wParam, lParam uintptr) uintptr {
 		if uMsg == msgQuitExisting {
 			if t.cb.OnQuit != nil {
 				go t.cb.OnQuit()
+			}
+			return 0
+		}
+		if uMsg == 0x0312 { // WM_HOTKEY
+			if t.cb.OnHotkey != nil {
+				go t.cb.OnHotkey(int(wParam))
 			}
 			return 0
 		}

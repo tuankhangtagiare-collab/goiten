@@ -336,3 +336,23 @@
   pointer-events: none;
   z-index: 35;
 }
+
+/* ===== TV / Projector window ===== */
+body.is-projector { background: #0F172A; }
+.is-projector .sidebar,
+.is-projector .update-banner,
+.is-projector #toastRoot,
+.is-projector #modalRoot { display: none !important; }
+.is-projector .app-shell { padding-left: 0; }
+.is-projector .main-content { padding: 0; overflow: hidden; }
+.pj-root { position: fixed; inset: 0; background: #0F172A; }
+.pj-root .stage-wrapper { position: absolute; inset: 0; border-radius: 0; border: none; box-shadow: none; min-height: 0; }
+.pj-idle { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #CBD5E1; background: radial-gradient(circle at 50% 40%, #1E3A5F, #0F172A); text-align: center; }
+.pj-idle h1 { color: #FFFFFF; font-size: clamp(42px, 6vw, 84px); }
+.pj-idle p { font-size: clamp(18px, 2.2vw, 30px); }
+.pj-black { position: absolute; inset: 0; z-index: 80; background: #000; }
+.is-projector .winner-card { max-width: 1200px; padding: 48px 64px; }
+.is-projector .winner-name { font-size: clamp(56px, 9vw, 150px); }
+.is-projector .winner-meta { font-size: 22px; margin-bottom: 0; }
+.is-projector .stage-timer-pill { bottom: 24px; right: 24px; padding: 12px 22px; }
+.is-projector .stage-timer-digits { font-size: 38px; }

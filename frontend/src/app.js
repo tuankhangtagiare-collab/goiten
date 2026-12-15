@@ -1,11 +1,12 @@
 // Main Application Bootstrapper, Auto-Update Banner & Navigation Controller
 window.App = (function () {
   let triggerCurrentPick = null;
+  let republishScene = null;
 
   async function reloadData() {
     if (window.API.getBootstrap) {
       const boot = await window.API.getBootstrap();
-      window.AppState.appVersion = boot.appVersion || '1.1.0';
+      window.AppState.appVersion = boot.appVersion || '1.4.0';
       window.AppState.classes = boot.classes || [];
       window.AppState.games = boot.games || [];
       window.AppState.history = boot.recentHistory || [];
@@ -23,6 +24,9 @@ window.App = (function () {
       window.AppState.history = history || [];
       window.AppState.historyCount = window.AppState.history.length;
       window.AppState.settings = settings || window.AppState.settings;
+    }
+    if (window.API.isProjectorActive) {
+      window.AppState.projectorOn = await window.API.isProjectorActive().catch(() => false);
     }
     const verEl = document.getElementById('sidebarVersion');
     if (verEl) verEl.textContent = 'v' + window.AppState.appVersion;
@@ -127,6 +131,7 @@ window.App = (function () {
   async function renderCurrentView() {
     window.GameEngine.destroy();
     window.App.triggerCurrentPick = null;
+    window.App.republishScene = null;
     const container = document.getElementById('mainContent');
     const view = window.AppState.view;
     updateSidebarActive(view);
@@ -152,6 +157,13 @@ window.App = (function () {
         break;
       default:
         window.Views.renderOverview(container);
+    }
+  }
+
+  function renderIfPicker() {
+    const v = window.AppState.view;
+    if ((v === 'pick-name' || v === 'pick-number') && !window.AppState.isPicking) {
+      renderCurrentView();
     }
   }
 
@@ -185,7 +197,7 @@ window.App = (function () {
       fsBtn.addEventListener('click', togglePresentation);
     }
 
-    // Listen to Wails runtime events (tray menu update check & download progress)
+    // Listen to Wails runtime events (tray menu update check, download progress & global PowerPoint hotkeys)
     if (window.runtime && typeof window.runtime.EventsOn === 'function') {
       window.runtime.EventsOn('app:trigger-update-check', () => {
         checkUpdate(true);
@@ -195,6 +207,24 @@ window.App = (function () {
         const lbl = document.getElementById('updProgLabel');
         if (fill) fill.style.width = Math.max(5, Math.min(100, Number(pct) || 0)) + '%';
         if (lbl) lbl.textContent = `Đã tải ${pct}%`;
+      });
+      window.runtime.EventsOn('projector:closed', () => {
+        window.AppState.projectorOn = false;
+        renderIfPicker();
+      });
+      window.runtime.EventsOn('app:hotkey-projector', () => {
+        if (window.Projector) window.Projector.toggle();
+      });
+      window.runtime.EventsOn('app:hotkey-pick', async () => {
+        if (window.AppState.isPicking) return;
+        const v = window.AppState.view;
+        if (v !== 'pick-name' && v !== 'pick-number') {
+          window.AppState.view = window.AppState.classes.length > 0 ? 'pick-name' : 'pick-number';
+          await renderCurrentView();
+        }
+        if (typeof window.App.triggerCurrentPick === 'function') {
+          window.App.triggerCurrentPick();
+        }
       });
     }
 
@@ -232,6 +262,12 @@ window.App = (function () {
   }
 
   async function init() {
+    // Dedicated TV / Projector display process mode (--projector=<port>)
+    if (window.go && window.go.main && window.go.main.ProjectorApp) {
+      window.Projector.start();
+      return;
+    }
+
     window.Icons.hydrate(document);
     bindGlobalEvents();
     try {
@@ -264,8 +300,10 @@ window.App = (function () {
     reloadData,
     navigate,
     renderCurrentView,
+    renderIfPicker,
     togglePresentation,
     triggerCurrentPick,
+    republishScene,
     checkUpdate,
     showUpdateBanner,
   };

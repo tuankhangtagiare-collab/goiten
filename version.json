@@ -1,6 +1,6 @@
 {
-  "version": "1.3.0",
-  "publishedAt": "2026-12-12",
-  "notes": "Cập nhật v1.3.0:\n- Khắc phục triệt để lỗi tải cập nhật HTTP 404 & Setup tự động gỡ bản cũ cài lại không mất dữ liệu lớp\n- Thanh điều hướng tự động trượt gọn, chống đè tên khi lớp đông (100–240+ HS) & game mượt 120Hz\n- Hỗ trợ chiếu thẳng sang TV / Máy chiếu & thanh gọi nhỏ nổi đè trên slide PowerPoint\n- Thêm Điểm danh vắng mặt, Điểm cộng (Sao phát biểu), Gọi nhiều bạn cùng lúc & Ngân hàng câu hỏi bài cũ",
+  "version": "1.4.0",
+  "publishedAt": "2026-12-15",
+  "notes": "Cập nhật v1.4.0:\n- Trình chiếu 2 màn hình độc lập: Tự động hiện trò chơi lên TV / Máy chiếu khi bấm Random, giữ nguyên cửa sổ điều khiển ở màn hình Laptop giáo viên (không bị mất cửa sổ hay tràn viền)\n- Phím tắt toàn cục ngay trong lúc chiếu slide PowerPoint: Ctrl+Alt+R (Gọi ngẫu nhiên ngay), Ctrl+Alt+T (Bật/Tắt màn hình TV), Ctrl+Alt+B (Che đen màn TV), Ctrl+Alt+H (Hiện bảng điều khiển GV)\n- Hỗ trợ đầy đủ Điểm danh vắng mặt, Điểm cộng (Sao phát biểu), Gọi nhiều bạn cùng lúc & Ngân hàng câu hỏi bài cũ",
   "downloadUrl": "https://raw.githubusercontent.com/tuankhangtagiare-collab/goiten/main/release/GoiHocSinh-Setup.exe"
 }

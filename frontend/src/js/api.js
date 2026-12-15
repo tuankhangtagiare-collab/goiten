@@ -10,6 +10,12 @@ window.API = (function () {
   return {
     // Fast single-call startup bootstrap & onboarding
     getBootstrap: () => backend().GetBootstrap(),
+
+    // TV / Projector window
+    startProjector: () => backend().StartProjector(),
+    stopProjector: () => backend().StopProjector(),
+    isProjectorActive: () => backend().IsProjectorActive(),
+    projectorPublish: (kind, obj) => backend().ProjectorPublish(kind, JSON.stringify(obj || {})),
     completeFirstRunSetup: (launchAtStartup, minimizeToTray, soundEnabled) =>
       backend().CompleteFirstRunSetup(Boolean(launchAtStartup), Boolean(minimizeToTray), Boolean(soundEnabled)),
 

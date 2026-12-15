@@ -4,6 +4,7 @@ import (
 	"embed"
 	"log"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/wailsapp/wails/v2"
@@ -19,6 +20,20 @@ var assets embed.FS
 
 func main() {
 	startHidden := false
+	for _, arg := range os.Args[1:] {
+		a := strings.ToLower(strings.TrimSpace(arg))
+		if strings.HasPrefix(a, "--projector=") {
+			// TV / projector display window: separate process, no tray, no data store, no single-instance lock
+			port, _ := strconv.Atoi(strings.TrimPrefix(a, "--projector="))
+			if port > 0 {
+				if err := runProjector(port); err != nil {
+					log.Printf("projector: %v", err)
+				}
+				return
+			}
+		}
+	}
+
 	for _, arg := range os.Args[1:] {
 		a := strings.ToLower(strings.TrimSpace(arg))
 		if a == "--quit-running" {

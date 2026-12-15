@@ -58,7 +58,7 @@ func NewStore() (*Store, error) {
 
 func newEmptyData() models.AppData {
 	return models.AppData{
-		Version:  2,
+		Version:  3,
 		Classes:  []models.ClassList{},
 		History:  []models.HistoryEntry{},
 		Settings: models.DefaultSettings(),
@@ -89,6 +89,10 @@ func normalizeAppData(parsed *models.AppData) {
 		parsed.Settings.MinimizeToTray = true
 		parsed.Settings.StartMinimized = true
 		parsed.Version = 2
+	}
+	if parsed.Version < 3 {
+		parsed.Settings.AutoProject = true
+		parsed.Version = 3
 	}
 	if parsed.Classes == nil {
 		parsed.Classes = []models.ClassList{}

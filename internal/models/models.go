@@ -1,7 +1,7 @@
 package models
 
 // AppVersion is the current semantic version of Goi Hoc Sinh.
-const AppVersion = "1.3.0"
+const AppVersion = "1.4.0"
 
 // DefaultUpdateManifestURL points to version.json on the official GitHub repository.
 const DefaultUpdateManifestURL = "https://raw.githubusercontent.com/tuankhangtagiare-collab/goiten/main/version.json"
@@ -52,6 +52,7 @@ type Settings struct {
 	SkippedVersion    string   `json:"skippedVersion"`    // version user chose to skip
 	UpdateManifestURL string   `json:"updateManifestUrl"` // JSON manifest or GitHub release API URL
 	QuizQuestions     []string `json:"quizQuestions,omitempty"`
+	AutoProject       bool     `json:"autoProject"` // tự động mở cửa sổ TV khi bấm Random
 }
 
 // SessionState tracks picked items in no-repeat mode per session key.
@@ -181,6 +182,7 @@ func DefaultSettings() Settings {
 		LaunchAtStartup:   false,
 		StartMinimized:    true,
 		FirstRunCompleted: false,
+		AutoProject:       true,
 		SkippedVersion:    "",
 		UpdateManifestURL: DefaultUpdateManifestURL,
 	}
