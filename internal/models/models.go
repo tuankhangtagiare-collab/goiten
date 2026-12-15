@@ -1,7 +1,7 @@
 package models
 
 // AppVersion is the current semantic version of Goi Hoc Sinh.
-const AppVersion = "1.4.0"
+const AppVersion = "1.5.0"
 
 // DefaultUpdateManifestURL points to version.json on the official GitHub repository.
 const DefaultUpdateManifestURL = "https://raw.githubusercontent.com/tuankhangtagiare-collab/goiten/main/version.json"
@@ -52,7 +52,10 @@ type Settings struct {
 	SkippedVersion    string   `json:"skippedVersion"`    // version user chose to skip
 	UpdateManifestURL string   `json:"updateManifestUrl"` // JSON manifest or GitHub release API URL
 	QuizQuestions     []string `json:"quizQuestions,omitempty"`
-	AutoProject       bool     `json:"autoProject"` // tự động mở cửa sổ TV khi bấm Random
+	AutoProject       bool     `json:"autoProject"`       // tự động mở cửa sổ TV khi bấm Random
+	AutoHideTVSec     int      `json:"autoHideTvSec"`     // 0 = giữ nguyên, >0 = tự thu kết quả trên TV sau N giây
+	ProjectorMonitor  int      `json:"projectorMonitor"`  // -1 = tự chọn màn không phải chính, >=0 = chỉ định màn hình
+	TVScale           int      `json:"tvScale,omitempty"` // 100 = mặc định, 80..150 (%)
 }
 
 // SessionState tracks picked items in no-repeat mode per session key.
@@ -183,6 +186,9 @@ func DefaultSettings() Settings {
 		StartMinimized:    true,
 		FirstRunCompleted: false,
 		AutoProject:       true,
+		AutoHideTVSec:     0,
+		ProjectorMonitor:  -1,
+		TVScale:           100,
 		SkippedVersion:    "",
 		UpdateManifestURL: DefaultUpdateManifestURL,
 	}

@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "publishedAt": "2026-12-15",
-  "notes": "Cập nhật v1.4.0:\n- Trình chiếu 2 màn hình độc lập: Tự động hiện trò chơi lên TV / Máy chiếu khi bấm Random, giữ nguyên cửa sổ điều khiển ở màn hình Laptop giáo viên (không bị mất cửa sổ hay tràn viền)\n- Phím tắt toàn cục ngay trong lúc chiếu slide PowerPoint: Ctrl+Alt+R (Gọi ngẫu nhiên ngay), Ctrl+Alt+T (Bật/Tắt màn hình TV), Ctrl+Alt+B (Che đen màn TV), Ctrl+Alt+H (Hiện bảng điều khiển GV)\n- Hỗ trợ đầy đủ Điểm danh vắng mặt, Điểm cộng (Sao phát biểu), Gọi nhiều bạn cùng lúc & Ngân hàng câu hỏi bài cũ",
+  "notes": "Cập nhật lớn v1.5.0 (TV Live Studio & Giao diện gọn sang):\n- Tái thiết kế giao diện tối giản, cắt bỏ chi tiết thừa, tăng diện tích sân khấu trò chơi & vào thẳng màn Gọi tên ngay khi mở app\n- Nâng cấp TV Live Studio 2 màn hình: Chiếu trực tiếp Gọi nhóm 2–6 HS lên bảng & Bảng chia nhóm thảo luận lên TV; thêm nút Che đen TV (Ctrl+Alt+B) & Ẩn nhanh kết quả (Ctrl+Alt+X) ngay trên thanh công cụ\n- Tùy chỉnh chuyên sâu trình chiếu: Chọn màn hình xuất TV bất kỳ, chỉnh cỡ chữ TV (80%–140%), hẹn giờ tự thu gọn kết quả trên TV\n- Thanh thao tác nhanh 1 chạm: Gọi nhóm 2/3/4 HS & Bấm giờ 30s/1p/2p trực tiếp dưới sân khấu, sửa thuật toán phát câu hỏi không trùng khi gọi nhiều học sinh",
   "downloadUrl": "https://raw.githubusercontent.com/tuankhangtagiare-collab/goiten/main/release/GoiHocSinh-Setup.exe"
 }

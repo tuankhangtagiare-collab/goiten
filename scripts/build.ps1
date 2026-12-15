@@ -4,7 +4,7 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 
-Write-Host "=== GOI HOC SINH v1.4.0 - PRODUCTION WINDOWS BUILD ===" -ForegroundColor Cyan
+Write-Host "=== GOI HOC SINH v1.5.0 - PRODUCTION WINDOWS BUILD ===" -ForegroundColor Cyan
 
 # Locate Go binary
 $GoExe = Get-Command go -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source

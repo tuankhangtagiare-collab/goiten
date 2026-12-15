@@ -20,18 +20,24 @@ var assets embed.FS
 
 func main() {
 	startHidden := false
+	projPort := 0
+	projMon := -1
 	for _, arg := range os.Args[1:] {
 		a := strings.ToLower(strings.TrimSpace(arg))
 		if strings.HasPrefix(a, "--projector=") {
-			// TV / projector display window: separate process, no tray, no data store, no single-instance lock
-			port, _ := strconv.Atoi(strings.TrimPrefix(a, "--projector="))
-			if port > 0 {
-				if err := runProjector(port); err != nil {
-					log.Printf("projector: %v", err)
-				}
-				return
+			projPort, _ = strconv.Atoi(strings.TrimPrefix(a, "--projector="))
+		} else if strings.HasPrefix(a, "--monitor=") {
+			if m, err := strconv.Atoi(strings.TrimPrefix(a, "--monitor=")); err == nil {
+				projMon = m
 			}
 		}
+	}
+	if projPort > 0 {
+		// TV / projector display window: separate process, no tray, no data store, no single-instance lock
+		if err := runProjector(projPort, projMon); err != nil {
+			log.Printf("projector: %v", err)
+		}
+		return
 	}
 
 	for _, arg := range os.Args[1:] {

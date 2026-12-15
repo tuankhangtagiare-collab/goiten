@@ -29,8 +29,31 @@ func (a *App) onHotkey(id int) {
 	case 3: // Ctrl+Alt+H  -> show control window
 		a.ShowMainWindow()
 	case 4: // Ctrl+Alt+B  -> black screen on TV
-		a.hub.Publish("blackout", "{}")
+		a.ToggleProjectorBlackout()
+	case 5: // Ctrl+Alt+X  -> hide winner overlay on TV & teacher window
+		a.hub.Publish("hide", "{}")
+		runtime.EventsEmit(a.ctx, "app:hotkey-hide")
 	}
+}
+
+// ToggleProjectorBlackout toggles the TV blackout curtain and notifies the control UI.
+func (a *App) ToggleProjectorBlackout() bool {
+	a.projMu.Lock()
+	a.projBlackout = !a.projBlackout
+	b := a.projBlackout
+	a.projMu.Unlock()
+	a.hub.Publish("blackout", fmt.Sprintf(`{"black":%v}`, b))
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "projector:blackout", b)
+	}
+	return b
+}
+
+// IsProjectorBlackout reports whether the TV window is currently blacked out.
+func (a *App) IsProjectorBlackout() bool {
+	a.projMu.Lock()
+	defer a.projMu.Unlock()
+	return a.projBlackout
 }
 
 // IsProjectorActive reports whether the TV window process is running.
@@ -48,9 +71,15 @@ func (a *App) StartProjector() (bool, error) {
 		a.projMu.Unlock()
 		return true, nil
 	}
-	if len(winintegration.ListMonitors()) < 2 {
+	monitors := winintegration.ListMonitors()
+	s := a.GetSettings()
+	targetMon := s.ProjectorMonitor
+	if len(monitors) < 2 && targetMon < 0 {
 		a.projMu.Unlock()
 		return false, errors.New("Chưa phát hiện màn hình thứ 2 (TV / máy chiếu). Hãy cắm HDMI và chọn chế độ Extend – Mở rộng (phím Windows + P).")
+	}
+	if targetMon >= len(monitors) {
+		targetMon = -1
 	}
 	port, err := a.hub.Start()
 	if err != nil {
@@ -64,13 +93,14 @@ func (a *App) StartProjector() (bool, error) {
 	}
 
 	wasForeground := winintegration.IsMainForeground()
-	cmd := exec.Command(exe, fmt.Sprintf("--projector=%d", port))
+	cmd := exec.Command(exe, fmt.Sprintf("--projector=%d", port), fmt.Sprintf("--monitor=%d", targetMon))
 	if err := cmd.Start(); err != nil {
 		a.projMu.Unlock()
 		return false, fmt.Errorf("không thể mở cửa sổ TV: %w", err)
 	}
 	a.projCmd = cmd
 	a.projRunning = true
+	a.projBlackout = false
 	a.projMu.Unlock()
 
 	go func() {
@@ -79,6 +109,7 @@ func (a *App) StartProjector() (bool, error) {
 		if a.projCmd == cmd {
 			a.projCmd = nil
 			a.projRunning = false
+			a.projBlackout = false
 		}
 		a.projMu.Unlock()
 		if a.ctx != nil {

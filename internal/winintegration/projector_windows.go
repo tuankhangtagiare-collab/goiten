@@ -12,6 +12,7 @@ var (
 	procAllowSetForeground  = user32SI.NewProc("AllowSetForegroundWindow")
 	procGetForegroundWindow = user32SI.NewProc("GetForegroundWindow")
 	procRegisterHotKey      = user32SI.NewProc("RegisterHotKey")
+	procUnregisterHotKey    = user32SI.NewProc("UnregisterHotKey")
 )
 
 const (
@@ -25,14 +26,25 @@ const (
 
 // registerHotkeys installs system-wide shortcuts that work even while PowerPoint is in slideshow mode:
 //
-//	Ctrl+Alt+R  gọi ngẫu nhiên      Ctrl+Alt+T  bật/tắt màn hình TV
-//	Ctrl+Alt+H  mở cửa sổ app        Ctrl+Alt+B  tắt/bật màn hình đen trên TV
+//	Ctrl+Alt+R  gọi ngẫu nhiên          Ctrl+Alt+T  bật/tắt màn hình TV
+//	Ctrl+Alt+H  mở cửa sổ app            Ctrl+Alt+B  tắt/bật màn hình đen trên TV
+//	Ctrl+Alt+X  ẩn kết quả trên TV
 func registerHotkeys(hwnd uintptr) {
 	mods := uintptr(modControl | modAlt | modNoRepeat)
 	procRegisterHotKey.Call(hwnd, 1, mods, 0x52) // R
 	procRegisterHotKey.Call(hwnd, 2, mods, 0x54) // T
 	procRegisterHotKey.Call(hwnd, 3, mods, 0x48) // H
 	procRegisterHotKey.Call(hwnd, 4, mods, 0x42) // B
+	procRegisterHotKey.Call(hwnd, 5, mods, 0x58) // X
+}
+
+func unregisterHotkeys(hwnd uintptr) {
+	if hwnd == 0 {
+		return
+	}
+	for id := uintptr(1); id <= 5; id++ {
+		procUnregisterHotKey.Call(hwnd, id)
+	}
 }
 
 // AllowAnyForeground lets other processes take the foreground back (used by the TV window so the
@@ -56,18 +68,25 @@ func FindOwnWindowByTitle(title string) uintptr {
 	return hwnd
 }
 
-// CoverProjectorMonitor stretches the window over the first non-primary monitor (TV / projector),
+// CoverProjectorMonitor stretches the window over the chosen monitor (preferredIndex >= 0, or first non-primary),
 // topmost, WITHOUT activating it so the teacher's focus stays on the control window.
-func CoverProjectorMonitor(hwnd uintptr) bool {
+func CoverProjectorMonitor(hwnd uintptr, preferredIndex int) bool {
 	monitors := ListMonitors()
+	if len(monitors) == 0 || hwnd == 0 {
+		return false
+	}
 	var target *MonitorInfo
-	for i := range monitors {
-		if !monitors[i].IsPrimary {
-			target = &monitors[i]
-			break
+	if preferredIndex >= 0 && preferredIndex < len(monitors) {
+		target = &monitors[preferredIndex]
+	} else {
+		for i := range monitors {
+			if !monitors[i].IsPrimary {
+				target = &monitors[i]
+				break
+			}
 		}
 	}
-	if target == nil || hwnd == 0 {
+	if target == nil {
 		return false
 	}
 	procSetWindowPos.Call(

@@ -1,6 +1,6 @@
 // Central frontend state, toast notifications, and accessible modal manager
 window.AppState = {
-  appVersion: '1.1.0',
+  appVersion: '1.5.0',
   view: 'overview',
   classes: [],
   games: [],
@@ -18,6 +18,9 @@ window.AppState = {
     startMinimized: true,
     firstRunCompleted: true,
     autoProject: true,
+    autoHideTvSec: 0,
+    projectorMonitor: -1,
+    tvScale: 100,
     skippedVersion: '',
     updateManifestUrl: '',
   },
@@ -33,6 +36,7 @@ window.AppState = {
   isMiniMode: false,
   onProjector: false,
   projectorOn: false,
+  projectorBlackout: false,
   noSecondMonitor: false,
   alwaysTop: false,
   timerSeconds: 0,

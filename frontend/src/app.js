@@ -27,6 +27,9 @@ window.App = (function () {
     }
     if (window.API.isProjectorActive) {
       window.AppState.projectorOn = await window.API.isProjectorActive().catch(() => false);
+      if (window.API.isProjectorBlackout) {
+        window.AppState.projectorBlackout = await window.API.isProjectorBlackout().catch(() => false);
+      }
     }
     const verEl = document.getElementById('sidebarVersion');
     if (verEl) verEl.textContent = 'v' + window.AppState.appVersion;
@@ -210,7 +213,16 @@ window.App = (function () {
       });
       window.runtime.EventsOn('projector:closed', () => {
         window.AppState.projectorOn = false;
+        window.AppState.projectorBlackout = false;
         renderIfPicker();
+      });
+      window.runtime.EventsOn('projector:blackout', (b) => {
+        window.AppState.projectorBlackout = Boolean(b);
+        renderIfPicker();
+      });
+      window.runtime.EventsOn('app:hotkey-hide', () => {
+        const ov = document.getElementById('winnerOverlay');
+        if (ov) ov.classList.add('hidden');
       });
       window.runtime.EventsOn('app:hotkey-projector', () => {
         if (window.Projector) window.Projector.toggle();
@@ -277,6 +289,8 @@ window.App = (function () {
       if (window.AppState.classes.length > 0) {
         window.AppState.selectedClassId = window.AppState.classes[0].id;
         window.AppState.manageClassId = window.AppState.classes[0].id;
+        // Boot straight into 'pick-name' when teacher already has classes saved — zero extra clicks!
+        window.AppState.view = 'pick-name';
       }
       await renderCurrentView();
 

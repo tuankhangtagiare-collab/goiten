@@ -59,39 +59,39 @@ h1, h2, h3, h4 {
   overflow-wrap: anywhere;
 }
 
-/* App Shell — Reserves 60px for the slim dock so expanding sidebar NEVER shifts or lags the Canvas! */
+/* App Shell — Reserves 56px for the slim dock so expanding sidebar NEVER shifts or lags the Canvas! */
 .app-shell {
   display: flex;
   height: 100vh;
   width: 100vw;
-  padding-left: 60px;
+  padding-left: 56px;
   overflow: hidden;
   background: var(--color-bg);
 }
 
-/* Auto-Hide Sliding Sidebar Dock (60px collapsed -> glides out to 238px on hover) */
+/* Auto-Hide Sliding Sidebar Dock (56px collapsed -> glides out to 230px on hover) */
 .sidebar {
   position: fixed;
   left: 0;
   top: 0;
   bottom: 0;
-  width: 60px;
+  width: 56px;
   background: var(--color-surface);
   border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
-  padding: 14px 8px;
-  gap: 14px;
+  padding: 12px 7px;
+  gap: 12px;
   overflow: hidden;
   z-index: 60;
-  transition: width 210ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 210ms ease;
+  transition: width 190ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 190ms ease;
 }
 
 .sidebar:hover,
 .sidebar:focus-within {
-  width: 238px;
-  padding: 14px 12px;
-  box-shadow: 12px 0 36px rgba(15, 23, 42, 0.14);
+  width: 230px;
+  padding: 12px 11px;
+  box-shadow: 10px 0 32px rgba(15, 23, 42, 0.12);
 }
 
 .sidebar-brand {
@@ -290,7 +290,7 @@ h1, h2, h3, h4 {
   min-width: 0;
   overflow-y: auto;
   overflow-x: clip;
-  padding: 14px 18px;
+  padding: 10px 14px;
 }
 
 /* Update Available Top Banner */

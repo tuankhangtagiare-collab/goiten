@@ -38,10 +38,11 @@ type App struct {
 	onProjector bool
 	forceQuit  atomic.Bool
 
-	hub         *projector.Hub
-	projMu      sync.Mutex
-	projCmd     *exec.Cmd
-	projRunning bool
+	hub          *projector.Hub
+	projMu       sync.Mutex
+	projCmd      *exec.Cmd
+	projRunning  bool
+	projBlackout bool
 }
 
 // NewApp initializes storage and all domain managers.
@@ -512,6 +513,16 @@ func (a *App) SaveSettings(settings models.Settings) (models.Settings, error) {
 	}
 	if strings.TrimSpace(settings.UpdateManifestURL) == "" {
 		settings.UpdateManifestURL = models.DefaultUpdateManifestURL
+	}
+
+	if settings.TVScale < 70 || settings.TVScale > 160 {
+		settings.TVScale = 100
+	}
+	if settings.AutoHideTVSec < 0 || settings.AutoHideTVSec > 120 {
+		settings.AutoHideTVSec = 0
+	}
+	if settings.ProjectorMonitor < -1 {
+		settings.ProjectorMonitor = -1
 	}
 
 	if err := winintegration.SetStartupEnabled(settings.LaunchAtStartup, settings.StartMinimized); err != nil {

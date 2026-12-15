@@ -58,7 +58,7 @@ func NewStore() (*Store, error) {
 
 func newEmptyData() models.AppData {
 	return models.AppData{
-		Version:  3,
+		Version:  4,
 		Classes:  []models.ClassList{},
 		History:  []models.HistoryEntry{},
 		Settings: models.DefaultSettings(),
@@ -93,6 +93,19 @@ func normalizeAppData(parsed *models.AppData) {
 	if parsed.Version < 3 {
 		parsed.Settings.AutoProject = true
 		parsed.Version = 3
+	}
+	if parsed.Version < 4 {
+		parsed.Settings.ProjectorMonitor = -1
+		if parsed.Settings.TVScale <= 0 {
+			parsed.Settings.TVScale = 100
+		}
+		parsed.Version = 4
+	}
+	if parsed.Settings.TVScale < 70 || parsed.Settings.TVScale > 160 {
+		parsed.Settings.TVScale = 100
+	}
+	if parsed.Settings.AutoHideTVSec < 0 || parsed.Settings.AutoHideTVSec > 120 {
+		parsed.Settings.AutoHideTVSec = 0
 	}
 	if parsed.Classes == nil {
 		parsed.Classes = []models.ClassList{}

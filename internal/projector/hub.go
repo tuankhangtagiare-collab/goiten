@@ -14,14 +14,16 @@ import (
 // Hub is a tiny loopback Server-Sent-Events broadcaster with last-state replay,
 // so a projector window that connects a moment late still shows the current scene.
 type Hub struct {
-	mu         sync.Mutex
-	srv        *http.Server
-	port       int
-	clients    map[chan string]struct{}
-	lastScene  string
-	lastPlay   string
-	lastPlayAt time.Time
-	lastTimer  string
+	mu           sync.Mutex
+	srv          *http.Server
+	port         int
+	clients      map[chan string]struct{}
+	lastScene    string
+	lastPlay     string
+	lastPlayAt   time.Time
+	lastOverlay  string
+	lastTimer    string
+	lastBlackout bool
 }
 
 // New creates an idle hub (no listener until Start).
@@ -63,13 +65,21 @@ func (h *Hub) Publish(kind, payload string) {
 	case "scene":
 		h.lastScene = f
 		h.lastPlay = ""
+		h.lastOverlay = ""
 	case "play":
 		h.lastPlay = f
 		h.lastPlayAt = time.Now()
+		h.lastOverlay = ""
+	case "multi", "groups":
+		h.lastOverlay = f
+		h.lastPlay = ""
 	case "hide":
 		h.lastPlay = ""
+		h.lastOverlay = ""
 	case "timer":
 		h.lastTimer = f
+	case "blackout":
+		h.lastBlackout = !h.lastBlackout
 	}
 	for ch := range h.clients {
 		select {
@@ -130,11 +140,16 @@ func (h *Hub) handleEvents(w http.ResponseWriter, r *http.Request) {
 	if h.lastScene != "" {
 		replay = append(replay, h.lastScene)
 	}
-	if h.lastPlay != "" && time.Since(h.lastPlayAt) < 10*time.Second {
+	if h.lastOverlay != "" {
+		replay = append(replay, h.lastOverlay)
+	} else if h.lastPlay != "" && time.Since(h.lastPlayAt) < 12*time.Second {
 		replay = append(replay, h.lastPlay)
 	}
 	if h.lastTimer != "" {
 		replay = append(replay, h.lastTimer)
+	}
+	if h.lastBlackout {
+		replay = append(replay, frame("blackout", `{"force":true}`))
 	}
 	h.mu.Unlock()
 	defer func() {

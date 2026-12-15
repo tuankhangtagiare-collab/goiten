@@ -173,3 +173,35 @@ func TestLargeClass200StudentsNoRepeat(t *testing.T) {
 		t.Fatalf("expected 200 grouped students, got %d", totalGrouped)
 	}
 }
+
+func TestPickMultipleDistinctStudentsAndDistinctQuestions(t *testing.T) {
+	store, mgr, eng := setupTestEnv(t)
+	cls, err := mgr.CreateClass("Lớp 9A", []string{"An", "Bình", "Chi", "Dũng", "Em"})
+	if err != nil {
+		t.Fatalf("CreateClass failed: %v", err)
+	}
+	_ = store.Write(func(data *models.AppData) error {
+		data.Settings.QuizQuestions = []string{"Câu 1", "Câu 2", "Câu 3", "Câu 4"}
+		return nil
+	})
+
+	res, err := eng.PickMultiple(models.PickRequest{
+		TargetType: "name",
+		ClassID:    cls.ID,
+		Mode:       "no_repeat",
+		GameID:     "ufo",
+	}, 4)
+	if err != nil {
+		t.Fatalf("PickMultiple failed: %v", err)
+	}
+	if len(res.Winners) != 4 || len(res.Questions) != 4 {
+		t.Fatalf("expected 4 winners & 4 questions, got %d / %d", len(res.Winners), len(res.Questions))
+	}
+	qSeen := map[string]bool{}
+	for _, q := range res.Questions {
+		if qSeen[q] {
+			t.Fatalf("expected distinct quiz questions when bank >= count, got duplicate %s", q)
+		}
+		qSeen[q] = true
+	}
+}

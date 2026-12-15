@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "publishedAt": "2026-12-15",
-  "notes": "Cập nhật v1.4.0:\n- Trình chiếu 2 màn hình độc lập: Tự động chiếu lên TV khi bấm Random, giữ nguyên cửa sổ điều khiển trên màn hình giáo viên\n- Phím tắt toàn cục dùng trực tiếp khi đang mở slide PowerPoint (Ctrl+Alt+R, Ctrl+Alt+T, Ctrl+Alt+B, Ctrl+Alt+H)",
+  "notes": "Cập nhật lớn v1.5.0: TV Live Studio (chiếu Gọi nhóm & Chia nhóm lên TV, Che đen, Ẩn KQ, chỉnh cỡ chữ TV, chọn màn hình xuất) & giao diện tối giản siêu gọn mượt.",
   "downloadUrl": "https://raw.githubusercontent.com/tuankhangtagiare-collab/goiten/main/release/GoiHocSinh-Setup.exe"
 }

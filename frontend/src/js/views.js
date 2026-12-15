@@ -401,29 +401,35 @@ window.Views = (function () {
       return;
     }
 
+    const currentClassLabel = isNumber
+      ? `Số ${st.rangeMin}–${st.rangeMax}`
+      : selectedClass
+      ? selectedClass.name
+      : '';
+
     container.innerHTML = `
       <div class="picker-layout">
-        <!-- Compact Single-Row Header Toolbar -->
+        <!-- Compact Single-Row Studio Header Toolbar -->
         <div class="picker-toolbar">
           <div class="toolbar-group">
             ${
               isNumber
                 ? `
-                  <label style="font-size:13px;font-weight:600;color:var(--color-fg-secondary);">Số:</label>
-                  <input type="number" class="input tabular-nums" id="numMin" value="${st.rangeMin}" min="1" max="2000" style="width:66px;min-height:33px;padding:4px 8px;" aria-label="Số bắt đầu" />
+                  <label style="font-size:12.5px;font-weight:700;color:var(--color-fg-secondary);">Số:</label>
+                  <input type="number" class="input tabular-nums" id="numMin" value="${st.rangeMin}" min="1" max="2000" style="width:62px;min-height:30px;padding:3px 7px;font-size:13px;" aria-label="Số bắt đầu" />
                   <span style="color:var(--color-fg-muted);font-weight:600;">–</span>
-                  <input type="number" class="input tabular-nums" id="numMax" value="${st.rangeMax}" min="1" max="2000" style="width:74px;min-height:33px;padding:4px 8px;" aria-label="Số kết thúc" />
-                  <div class="toolbar-group" style="gap:4px;">
+                  <input type="number" class="input tabular-nums" id="numMax" value="${st.rangeMax}" min="1" max="2000" style="width:68px;min-height:30px;padding:3px 7px;font-size:13px;" aria-label="Số kết thúc" />
+                  <div class="toolbar-group" style="gap:3px;">
                     ${[35, 45, 60, 100, 200]
                       .map(
                         (n) =>
-                          `<button class="btn btn-secondary btn-sm tabular-nums ${st.rangeMin === 1 && st.rangeMax === n ? 'btn-primary' : ''}" style="min-height:31px;padding:0 9px;" data-preset-num="${n}" type="button">1–${n}</button>`
+                          `<button class="btn btn-secondary btn-sm tabular-nums ${st.rangeMin === 1 && st.rangeMax === n ? 'btn-primary' : ''}" style="min-height:28px;padding:0 8px;font-size:12px;" data-preset-num="${n}" type="button">1–${n}</button>`
                       )
                       .join('')}
                   </div>
                 `
                 : `
-                  <select id="pickerClassSelect" class="select" style="width:195px;min-height:34px;padding:4px 10px;font-weight:600;">
+                  <select id="pickerClassSelect" class="select" style="width:186px;min-height:31px;padding:3px 9px;font-size:13.5px;font-weight:600;">
                     ${
                       st.classes.length === 0
                         ? '<option value="">-- Chưa có lớp nào --</option>'
@@ -437,7 +443,7 @@ window.Views = (function () {
                   </select>
                   ${
                     selectedClass
-                      ? `<button class="btn btn-secondary btn-sm ${absentCount > 0 ? 'btn-tv-active' : ''}" id="btnAttendanceQuick" style="min-height:32px;padding:0 9px;" type="button" title="Đánh dấu học sinh nghỉ học hôm nay để không bị gọi trúng">
+                      ? `<button class="btn btn-secondary btn-sm ${absentCount > 0 ? 'btn-tv-active' : ''}" id="btnAttendanceQuick" style="min-height:30px;padding:0 9px;font-size:12.5px;" type="button" title="Đánh dấu học sinh nghỉ học hôm nay để không bị gọi trúng">
                           ${svg('userCheck', 14)}
                           <span>${absentCount > 0 ? `Vắng ${absentCount}` : 'Điểm danh'}</span>
                         </button>`
@@ -446,10 +452,10 @@ window.Views = (function () {
                 `
             }
             <div class="segmented" role="group" aria-label="Chế độ gọi">
-              <button class="segmented-btn ${st.mode === 'no_repeat' ? 'is-active' : ''}" style="min-height:30px;padding:0 10px;font-size:12.5px;" data-set-mode="no_repeat" type="button">Không trùng</button>
-              <button class="segmented-btn ${st.mode === 'allow_repeat' ? 'is-active' : ''}" style="min-height:30px;padding:0 10px;font-size:12.5px;" data-set-mode="allow_repeat" type="button">Trùng</button>
+              <button class="segmented-btn ${st.mode === 'no_repeat' ? 'is-active' : ''}" style="min-height:26px;padding:0 9px;font-size:12px;" data-set-mode="no_repeat" type="button">Không trùng</button>
+              <button class="segmented-btn ${st.mode === 'allow_repeat' ? 'is-active' : ''}" style="min-height:26px;padding:0 9px;font-size:12px;" data-set-mode="allow_repeat" type="button">Trùng</button>
             </div>
-            <span class="badge ${status.exhausted && st.mode === 'no_repeat' ? 'badge-warning' : 'badge-mint'} tabular-nums" id="sessionBadge">
+            <span class="badge ${status.exhausted && st.mode === 'no_repeat' ? 'badge-warning' : 'badge-mint'} tabular-nums" id="sessionBadge" style="cursor:pointer;" title="Nhấp để xem những bạn đã được gọi trong phiên này">
               ${
                 st.mode === 'no_repeat'
                   ? `Còn ${status.remaining}/${status.total}`
@@ -458,21 +464,40 @@ window.Views = (function () {
             </span>
           </div>
 
+          <!-- Right-side Live TV Studio Controls & PowerPoint Helper -->
           <div class="toolbar-group">
-            <button class="btn btn-secondary btn-sm ${st.projectorOn ? 'btn-tv-active' : ''}" id="btnSendToTV" type="button" title="Màn hình TV độc lập (Tự động chiếu lên TV khi bấm Random, cửa sổ giáo viên vẫn giữ nguyên! Phím tắt: Ctrl+Alt+T)">
-              ${svg('tv', 15)}
-              <span>${st.projectorOn ? 'Đang chiếu TV (Tắt)' : 'Màn hình TV'}</span>
+            <div class="tv-studio-group" role="group" aria-label="Điều khiển màn hình TV">
+              <button class="tv-live-btn ${st.projectorOn ? 'is-on' : ''}" id="btnSendToTV" type="button" title="Bật / Tắt màn hình TV độc lập (Tự động bật khi bấm Random · Ctrl+Alt+T)">
+                <span class="tv-live-dot"></span>
+                ${svg('tv', 14)}
+                <span>${st.projectorOn ? 'TV LIVE' : 'Chiếu TV'}</span>
+              </button>
+              ${
+                st.projectorOn
+                  ? `
+                    <button class="tv-sub-btn ${st.projectorBlackout ? 'is-blackout' : ''}" id="btnTVBlackout" type="button" title="Che đen / Hiện lại màn hình TV để quay về giảng bài (Ctrl+Alt+B)">
+                      ${svg(st.projectorBlackout ? 'eye' : 'eyeOff', 13)}
+                      <span>${st.projectorBlackout ? 'Mở sáng' : 'Che đen'}</span>
+                    </button>
+                    <button class="tv-sub-btn" id="btnTVHideOverlay" type="button" title="Thu gọn bảng tên kết quả trên TV (Ctrl+Alt+X)">
+                      ${svg('close', 13)}
+                      <span>Ẩn KQ</span>
+                    </button>
+                  `
+                  : ''
+              }
+            </div>
+
+            <button class="btn btn-secondary btn-sm" id="btnMiniPPT" style="min-height:30px;padding:0 9px;font-size:12.5px;" type="button" title="Thu thành thanh nổi nhỏ đè lên slide PowerPoint (dùng khi chỉ có 1 màn hình)">
+              ${svg('pip', 14)}
+              <span>Nổi PPT</span>
             </button>
-            <button class="btn btn-secondary btn-sm" id="btnMiniPPT" type="button" title="Thu thành thanh nổi nhỏ góc màn hình Laptop đè lên slide PowerPoint">
-              ${svg('pip', 15)}
-              <span>Nổi trên PPT</span>
+            <button class="btn btn-secondary btn-sm" id="btnTeacherTools" style="min-height:30px;padding:0 9px;font-size:12.5px;" type="button" title="Ngân hàng câu hỏi bài cũ, Chia nhóm thảo luận & Cài đặt TV">
+              ${svg('sliders', 14)}
+              <span>Công cụ GV</span>
             </button>
-            <button class="btn btn-secondary btn-sm" id="btnTeacherTools" type="button" title="Phím tắt PowerPoint, Đồng hồ đếm ngược & Chia nhóm thảo luận">
-              ${svg('grid', 15)}
-              <span>Hỗ trợ GV</span>
-            </button>
-            <button class="btn btn-secondary btn-sm" id="btnPresentationToggle" type="button" title="Toàn màn hình (F11)">
-              ${svg(st.isPresentation ? 'minimize' : 'maximize', 15)}
+            <button class="btn btn-secondary btn-sm" id="btnPresentationToggle" style="min-height:30px;padding:0 8px;" type="button" title="Toàn màn hình (F11)">
+              ${svg(st.isPresentation ? 'minimize' : 'maximize', 14)}
             </button>
           </div>
         </div>
@@ -526,26 +551,46 @@ window.Views = (function () {
           </div>
         </div>
 
-        <!-- Bottom Action Controls -->
+        <!-- Bottom Sleek Control Dock (Zero clutter, 1-click Multi-pick & Quick Timer!) -->
         <div class="picker-controls">
           <div class="toolbar-group">
             <button class="btn btn-start-pick" id="btnStartPick" type="button" ${
               candidates.length === 0 ? 'disabled' : ''
-            }>
-              ${svg('play', 18)}
-              <span id="btnStartLabel">${status.exhausted && st.mode === 'no_repeat' ? 'Đã gọi hết danh sách' : 'Bắt đầu gọi'}</span>
+            } title="Phím tắt: Space (trong ứng dụng) hoặc Ctrl+Alt+R (ngay trong slide PowerPoint)">
+              ${svg('play', 17)}
+              <span id="btnStartLabel">${status.exhausted && st.mode === 'no_repeat' ? 'Đã gọi hết — Đặt lại' : 'Bắt đầu gọi'}</span>
             </button>
-            <button class="btn btn-secondary" id="btnSkipLast" type="button" ${!st.lastPick ? 'disabled' : ''}>
-              ${svg('skip', 16)} Bỏ qua kết quả vừa gọi
+
+            <div class="quick-chip-bar" title="Gọi nhanh nhiều học sinh lên bảng cùng lúc (tự động chiếu cả danh sách lên TV)">
+              <span class="quick-chip-lbl">Nhóm:</span>
+              ${[2, 3, 4]
+                .map(
+                  (n) =>
+                    `<button class="quick-chip" data-quick-multi="${n}" type="button" ${candidates.length < 2 ? 'disabled' : ''}>${n} HS</button>`
+                )
+                .join('')}
+            </div>
+
+            <button class="btn btn-secondary btn-sm" id="btnSkipLast" style="min-height:32px;" type="button" ${!st.lastPick ? 'disabled' : ''} title="Hoàn tác lượt vừa gọi để bạn này có thể được gọi lại">
+              ${svg('skip', 14)} Bỏ qua
             </button>
-            <button class="btn btn-secondary" id="btnResetSession" type="button">
-              ${svg('refresh', 16)} Đặt lại lượt
+            <button class="btn btn-secondary btn-sm" id="btnResetSession" style="min-height:32px;" type="button" title="Đặt lại lượt gọi cho lớp này">
+              ${svg('refresh', 14)} Đặt lại
             </button>
           </div>
+
           <div class="toolbar-group">
-            <span style="font-size:12.5px;color:var(--color-fg-muted);" title="Hoạt động ngay cả khi đang mở slide PowerPoint!">Phím tắt: <strong>Space</strong> hoặc <strong>Ctrl+Alt+R</strong> (Gọi ngay trong PPT) · <strong>Ctrl+Alt+T</strong> (Bật/Tắt TV)</span>
-            <button class="btn btn-ghost btn-sm" id="btnShowCalled" type="button">
-              ${svg('clock', 15)} Đã gọi trong phiên (${status.usedCount})
+            <div class="quick-chip-bar" title="Bấm giờ đếm ngược trả bài (đồng bộ trực tiếp lên góc màn hình TV)">
+              <span class="quick-chip-lbl">${svg('timer', 13)}</span>
+              <button class="quick-chip" data-quick-timer="30" type="button">30s</button>
+              <button class="quick-chip" data-quick-timer="60" type="button">1p</button>
+              <button class="quick-chip" data-quick-timer="120" type="button">2p</button>
+            </div>
+            <button class="btn btn-ghost btn-sm tabular-nums" id="btnShowCalled" style="min-height:30px;padding:0 8px;font-size:12.5px;" type="button" title="Xem danh sách đã gọi trong phiên">
+              Đã gọi (${status.usedCount})
+            </button>
+            <button class="btn btn-ghost btn-icon" id="btnHotkeyHelp" style="width:30px;height:30px;min-height:30px;" type="button" title="Bảng phím tắt nhanh cho PowerPoint & TV">
+              ${svg('keyboard', 15)}
             </button>
           </div>
         </div>
@@ -577,14 +622,15 @@ window.Views = (function () {
       const stageItems = availableCandidates.length > 0 ? availableCandidates : candidates;
       window.GameEngine.mount(st.selectedGameId, stageEl, stageItems);
       if (window.Projector) {
-        window.Projector.publishScene(st.selectedGameId, stageItems);
+        window.Projector.publishScene(st.selectedGameId, stageItems, currentClassLabel);
       }
     }
     window.App.republishScene = () => {
       if (candidates.length > 0 && window.Projector) {
         window.Projector.publishScene(
           st.selectedGameId,
-          availableCandidates.length > 0 ? availableCandidates : candidates
+          availableCandidates.length > 0 ? availableCandidates : candidates,
+          currentClassLabel
         );
       }
     };
@@ -646,7 +692,7 @@ window.Views = (function () {
           const stageItems = availableCandidates.length > 0 ? availableCandidates : candidates;
           window.GameEngine.mount(st.selectedGameId, stageEl, stageItems);
           if (window.Projector) {
-            window.Projector.publishScene(st.selectedGameId, stageItems);
+            window.Projector.publishScene(st.selectedGameId, stageItems, currentClassLabel);
           }
         }
       });
@@ -663,11 +709,150 @@ window.Views = (function () {
       stopTimerBtn.addEventListener('click', () => startClassroomTimer(0));
     }
 
-    // Bind "Màn hình TV" (Dedicated Dual-Screen TV Projector Window — keeps Teacher Control Window on Laptop!)
+    // Bind "TV LIVE" Studio Toolbar Controls
     container.querySelector('#btnSendToTV').addEventListener('click', async () => {
       if (window.Projector) {
         await window.Projector.toggle();
       }
+    });
+    const blackoutBtn = container.querySelector('#btnTVBlackout');
+    if (blackoutBtn) {
+      blackoutBtn.addEventListener('click', async () => {
+        if (window.Projector) await window.Projector.toggleBlackout();
+      });
+    }
+    const hideOvBtn = container.querySelector('#btnTVHideOverlay');
+    if (hideOvBtn) {
+      hideOvBtn.addEventListener('click', () => {
+        const ov = container.querySelector('#winnerOverlay');
+        if (ov) ov.classList.add('hidden');
+        if (window.Projector) window.Projector.publishHide();
+      });
+    }
+
+    // Bind Quick Timer Chips (30s, 1m, 2m) directly on Bottom Dock
+    container.querySelectorAll('[data-quick-timer]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const sec = Number(b.getAttribute('data-quick-timer')) || 60;
+        startClassroomTimer(sec);
+        toast(`Đã bật đồng hồ ${formatTimer(sec)} (đồng bộ lên TV)!`, 'info');
+      });
+    });
+
+    // Helper: Run Multi-Student Pick & Mirror simultaneously to Teacher Modal + Classroom TV!
+    const executeMultiPickAndBroadcast = async (cnt) => {
+      if (st.isPicking || candidates.length === 0) return null;
+      if (st.settings.autoProject !== false && !st.projectorOn && !st.noSecondMonitor && window.Projector) {
+        await window.Projector.ensure(true);
+      }
+      const res = await window.API.pickMultiple(
+        {
+          targetType,
+          classId: isNumber ? '' : st.selectedClassId,
+          rangeMin: st.rangeMin,
+          rangeMax: st.rangeMax,
+          mode: st.mode,
+          gameId: st.selectedGameId,
+        },
+        cnt
+      );
+      window.SoundFX.fanfare();
+      if (window.Projector) {
+        window.Projector.publishMulti(res, isNumber, currentClassLabel);
+      }
+      return res;
+    };
+
+    // Bind Quick Multi-Pick Chips (2 HS, 3 HS, 4 HS) directly on Bottom Dock
+    container.querySelectorAll('[data-quick-multi]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const cnt = Number(b.getAttribute('data-quick-multi')) || 2;
+        try {
+          const res = await executeMultiPickAndBroadcast(cnt);
+          if (!res) return;
+          openModal({
+            title: `Kết quả gọi ${res.winners.length} học sinh lên bảng`,
+            wide: true,
+            bodyHTML: `
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;">
+                ${res.winners
+                  .map(
+                    (w, idx) => `
+                  <div style="background:var(--color-surface-subtle);border:2px solid var(--color-mint);border-radius:14px;padding:14px 12px;text-align:center;">
+                    <div style="font-size:11.5px;font-weight:800;color:var(--color-mint);">BẠN THỨ ${idx + 1}</div>
+                    <div style="font-size:21px;font-weight:800;color:var(--color-primary);margin-top:4px;">${esc(isNumber ? 'Số ' + w.label : w.label)}</div>
+                    ${
+                      res.questions && res.questions[idx]
+                        ? `<div style="font-size:12.5px;color:#1D4ED8;margin-top:6px;font-weight:600;background:#EFF6FF;padding:5px 8px;border-radius:8px;">${esc(res.questions[idx])}</div>`
+                        : ''
+                    }
+                  </div>`
+                  )
+                  .join('')}
+              </div>
+              <div style="font-size:12.5px;color:var(--color-fg-muted);text-align:center;">
+                ${st.projectorOn ? 'Đang trình chiếu trực tiếp danh sách này trên màn hình TV lớp học.' : 'Còn lại ' + res.remaining + '/' + res.totalCount + ' lượt trong phiên.'}
+              </div>
+            `,
+            footerHTML: `
+              <button class="btn btn-secondary" id="btnCloseMultiAndHideTV" type="button">Đóng & Ẩn trên TV</button>
+              <button class="btn btn-mint" id="btnMultiAgain" type="button">${svg('play', 15)} Gọi nhóm ${cnt} bạn tiếp</button>
+            `,
+            onMount: (root) => {
+              root.querySelector('#btnCloseMultiAndHideTV').addEventListener('click', () => {
+                closeModal();
+                if (window.Projector) window.Projector.publishHide();
+                renderPicker(container, targetType);
+              });
+              root.querySelector('#btnMultiAgain').addEventListener('click', () => {
+                closeModal();
+                b.click();
+              });
+            },
+          });
+        } catch (err) {
+          toast(String(err && err.message ? err.message : err), 'warning');
+        }
+      });
+    });
+
+    // Bind Keyboard Shortcuts Cheat-Sheet Modal
+    container.querySelector('#btnHotkeyHelp').addEventListener('click', () => {
+      openModal({
+        title: 'Phím tắt điều khiển nhanh (Dùng ngay trong PowerPoint)',
+        bodyHTML: `
+          <p style="font-size:13.5px;color:var(--color-fg-secondary);">
+            Các phím tắt dưới đây hoạt động <strong>toàn hệ thống Windows</strong> — thầy cô đang mở slide PowerPoint toàn màn hình (F5) vẫn bấm gọi tên được ngay mà không cần thoát slide:
+          </p>
+          <div style="display:flex;flex-direction:column;gap:9px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:10px;background:var(--color-surface-subtle);">
+              <span style="font-weight:600;">Gọi ngẫu nhiên ngay & tự chiếu lên TV</span>
+              <span><kbd class="kbd-tag">Ctrl</kbd> + <kbd class="kbd-tag">Alt</kbd> + <kbd class="kbd-tag">R</kbd></span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:10px;background:var(--color-surface-subtle);">
+              <span style="font-weight:600;">Bật / Tắt cửa sổ màn hình TV độc lập</span>
+              <span><kbd class="kbd-tag">Ctrl</kbd> + <kbd class="kbd-tag">Alt</kbd> + <kbd class="kbd-tag">T</kbd></span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:10px;background:var(--color-surface-subtle);">
+              <span style="font-weight:600;">Che đen / Mở sáng lại màn hình TV</span>
+              <span><kbd class="kbd-tag">Ctrl</kbd> + <kbd class="kbd-tag">Alt</kbd> + <kbd class="kbd-tag">B</kbd></span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:10px;background:var(--color-surface-subtle);">
+              <span style="font-weight:600;">Thu gọn bảng tên kết quả trên TV</span>
+              <span><kbd class="kbd-tag">Ctrl</kbd> + <kbd class="kbd-tag">Alt</kbd> + <kbd class="kbd-tag">X</kbd></span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:10px;background:var(--color-surface-subtle);">
+              <span style="font-weight:600;">Đưa cửa sổ điều khiển của Giáo viên lên trước</span>
+              <span><kbd class="kbd-tag">Ctrl</kbd> + <kbd class="kbd-tag">Alt</kbd> + <kbd class="kbd-tag">H</kbd></span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:10px;background:var(--color-surface-subtle);">
+              <span style="font-weight:600;">Gọi nhanh khi đang ở cửa sổ ứng dụng</span>
+              <span><kbd class="kbd-tag">Phím cách (Space)</kbd></span>
+            </div>
+          </div>
+        `,
+        footerHTML: `<button class="btn btn-primary" data-close-modal type="button">Đã hiểu</button>`,
+      });
     });
 
     // Bind "Nổi trên PPT" (Compact Floating PowerPoint Bar on Teacher's Current Screen)
@@ -845,18 +1030,8 @@ window.Views = (function () {
               const cnt = Number(btn.getAttribute('data-multi-pick')) || 2;
               const out = root.querySelector('#toolMultiOutput');
               try {
-                const res = await window.API.pickMultiple(
-                  {
-                    targetType,
-                    classId: isNumber ? '' : st.selectedClassId,
-                    rangeMin: st.rangeMin,
-                    rangeMax: st.rangeMax,
-                    mode: st.mode,
-                    gameId: st.selectedGameId,
-                  },
-                  cnt
-                );
-                window.SoundFX.fanfare();
+                const res = await executeMultiPickAndBroadcast(cnt);
+                if (!res) return;
                 out.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:6px;">
                   ${res.winners
                     .map(
@@ -917,18 +1092,34 @@ window.Views = (function () {
                 },
                 k
               );
-              out.innerHTML = `<div class="groups-grid">${groups
-                .map(
-                  (grp, idx) => `
-                  <div class="group-box">
-                    <h4>Nhóm ${idx + 1} (${grp.length})</h4>
-                    <div style="font-size:13px;display:flex;flex-direction:column;gap:3px;">
-                      ${grp.map((item, j) => `<div>${j + 1}. <strong>${esc(item.label)}</strong></div>`).join('')}
-                    </div>
-                  </div>`
-                )
-                .join('')}</div>`;
+              out.innerHTML = `
+                <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+                  <button class="btn btn-mint btn-sm" id="btnBroadcastGroupsTV" type="button">${svg('tv', 14)} Chiếu bảng chia nhóm này lên TV</button>
+                </div>
+                <div class="groups-grid">${groups
+                  .map(
+                    (grp, idx) => `
+                    <div class="group-box">
+                      <h4>Nhóm ${idx + 1} (${grp.length})</h4>
+                      <div style="font-size:13px;display:flex;flex-direction:column;gap:3px;">
+                        ${grp.map((item, j) => `<div>${j + 1}. <strong>${esc(item.label)}</strong></div>`).join('')}
+                      </div>
+                    </div>`
+                  )
+                  .join('')}</div>`;
               window.SoundFX.fanfare();
+              const castBtn = out.querySelector('#btnBroadcastGroupsTV');
+              if (castBtn) {
+                castBtn.addEventListener('click', async () => {
+                  if (window.Projector) {
+                    const ok = await window.Projector.ensure(false);
+                    if (ok) {
+                      await window.Projector.publishGroups(groups, currentClassLabel);
+                      toast('Đã chiếu bảng chia nhóm lên màn hình TV lớp học!', 'success');
+                    }
+                  }
+                });
+              }
             } catch (err) {
               toast('Không thể chia nhóm: ' + err, 'error');
             }
@@ -957,13 +1148,14 @@ window.Views = (function () {
           if (opened) {
             window.Projector.publishScene(
               st.selectedGameId,
-              availableCandidates.length > 0 ? availableCandidates : candidates
+              availableCandidates.length > 0 ? availableCandidates : candidates,
+              currentClassLabel
             );
             const tvBtn = container.querySelector('#btnSendToTV');
             if (tvBtn) {
-              tvBtn.classList.add('btn-tv-active');
-              const sp = tvBtn.querySelector('span');
-              if (sp) sp.textContent = 'Đang chiếu TV (Tắt)';
+              tvBtn.classList.add('is-on');
+              const sp = tvBtn.querySelector('span:last-child');
+              if (sp) sp.textContent = 'TV LIVE';
             }
           }
         }
@@ -1031,7 +1223,7 @@ window.Views = (function () {
         const skipBtn = container.querySelector('#btnSkipLast');
         if (skipBtn) skipBtn.disabled = false;
         const calledBtn = container.querySelector('#btnShowCalled');
-        if (calledBtn) calledBtn.innerHTML = `${svg('clock', 15)} Đã gọi trong phiên (${res.usedCount})`;
+        if (calledBtn) calledBtn.textContent = `Đã gọi (${res.usedCount})`;
         if (startLabel) {
           startLabel.textContent = res.exhausted && st.mode === 'no_repeat' ? 'Đã gọi hết — Đặt lại lượt' : 'Bắt đầu gọi';
         }
@@ -1124,7 +1316,7 @@ window.Views = (function () {
       renderPicker(container, targetType);
     });
 
-    container.querySelector('#btnShowCalled').addEventListener('click', async () => {
+    const showCalledModal = async () => {
       const fresh = await window.API.getSessionStatus(
         targetType,
         isNumber ? '' : st.selectedClassId,
@@ -1145,7 +1337,10 @@ window.Views = (function () {
               </div>`,
         footerHTML: `<button class="btn btn-secondary" data-close-modal type="button">Đóng</button>`,
       });
-    });
+    };
+    container.querySelector('#btnShowCalled').addEventListener('click', showCalledModal);
+    const sessBadgeEl = container.querySelector('#sessionBadge');
+    if (sessBadgeEl) sessBadgeEl.addEventListener('click', showCalledModal);
 
     // Expose Spacebar shortcut trigger
     window.App.triggerCurrentPick = runPick;
@@ -1926,8 +2121,14 @@ window.Views = (function () {
   async function renderSettings(container) {
     const st = window.AppState;
     const s = st.settings;
-    const dataInfo = await window.API.getDataInfo();
-    const curVer = dataInfo.version || st.appVersion || '1.1.0';
+    const [dataInfo, monitors] = await Promise.all([
+      window.API.getDataInfo(),
+      window.API.listMonitors ? window.API.listMonitors().catch(() => []) : Promise.resolve([]),
+    ]);
+    const curVer = dataInfo.version || st.appVersion || '1.5.0';
+    const curMon = typeof s.projectorMonitor === 'number' ? s.projectorMonitor : -1;
+    const curAutoHide = Number(s.autoHideTvSec) || 0;
+    const curTvScale = Number(s.tvScale) || 100;
 
     container.innerHTML = `
       <div class="page-header">
@@ -1993,10 +2194,43 @@ window.Views = (function () {
             </label>
           </div>
 
-          <div style="padding:10px 12px;border-radius:10px;background:var(--color-surface-subtle);border:1px solid var(--color-border);font-size:12.5px;color:var(--color-fg-secondary);line-height:1.55;">
-            <strong style="color:var(--color-primary);">Phím tắt toàn cục (bấm được ngay trong PowerPoint F5):</strong><br/>
-            • <strong>Ctrl + Alt + R</strong>: Gọi ngẫu nhiên ngay &nbsp;|&nbsp; <strong>Ctrl + Alt + T</strong>: Bật/Tắt màn hình TV<br/>
-            • <strong>Ctrl + Alt + B</strong>: Che đen màn hình TV &nbsp;|&nbsp; <strong>Ctrl + Alt + H</strong>: Mở bảng điều khiển GV
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div>
+              <label class="field-label" for="setProjectorMonitor">Màn hình xuất TV / Máy chiếu</label>
+              <select id="setProjectorMonitor" class="select" style="min-height:36px;font-size:13px;">
+                <option value="-1" ${curMon < 0 ? 'selected' : ''}>Tự động (Màn phụ / TV)</option>
+                ${(monitors || [])
+                  .map(
+                    (m) =>
+                      `<option value="${m.index}" ${curMon === m.index ? 'selected' : ''}>${esc(m.label)} (${m.width}×${m.height})</option>`
+                  )
+                  .join('')}
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="setAutoHideTv">Tự thu gọn bảng tên trên TV</label>
+              <select id="setAutoHideTv" class="select" style="min-height:36px;font-size:13px;">
+                <option value="0" ${curAutoHide === 0 ? 'selected' : ''}>Giữ đến khi đóng</option>
+                <option value="5" ${curAutoHide === 5 ? 'selected' : ''}>Sau 5 giây</option>
+                <option value="8" ${curAutoHide === 8 ? 'selected' : ''}>Sau 8 giây</option>
+                <option value="12" ${curAutoHide === 12 ? 'selected' : ''}>Sau 12 giây</option>
+                <option value="20" ${curAutoHide === 20 ? 'selected' : ''}>Sau 20 giây</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+              <label class="field-label" for="setTvScale" style="margin:0;">Cỡ chữ hiển thị trên màn hình TV lớp học</label>
+              <span class="tabular-nums" id="setTvScaleVal" style="font-size:13px;font-weight:700;color:var(--color-accent);">${curTvScale}%</span>
+            </div>
+            <input type="range" id="setTvScale" min="80" max="140" step="10" value="${curTvScale}" style="width:100%;" />
+          </div>
+
+          <div style="padding:10px 12px;border-radius:10px;background:var(--color-surface-subtle);border:1px solid var(--color-border);font-size:12px;color:var(--color-fg-secondary);line-height:1.55;">
+            <strong style="color:var(--color-primary);">5 Phím tắt PowerPoint toàn cục:</strong><br/>
+            • <strong>Ctrl+Alt+R</strong>: Gọi ngay &nbsp;|&nbsp; <strong>Ctrl+Alt+T</strong>: Bật/Tắt TV &nbsp;|&nbsp; <strong>Ctrl+Alt+B</strong>: Che đen TV<br/>
+            • <strong>Ctrl+Alt+X</strong>: Ẩn bảng kết quả TV &nbsp;|&nbsp; <strong>Ctrl+Alt+H</strong>: Hiện bảng điều khiển GV
           </div>
 
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;border-top:1px solid var(--color-border);">
@@ -2129,6 +2363,9 @@ window.Views = (function () {
         minimizeToTray: container.querySelector('#setTray').checked,
         startMinimized: container.querySelector('#setStartMin').checked,
         autoProject: container.querySelector('#setAutoProject').checked,
+        projectorMonitor: Number(container.querySelector('#setProjectorMonitor').value),
+        autoHideTvSec: Number(container.querySelector('#setAutoHideTv').value) || 0,
+        tvScale: Number(container.querySelector('#setTvScale').value) || 100,
         firstRunCompleted: true,
         skippedVersion: st.settings.skippedVersion || '',
         updateManifestUrl: container.querySelector('#setUpdateUrl').value.trim(),
@@ -2143,9 +2380,27 @@ window.Views = (function () {
       }
     };
 
-    ['#setSound', '#setEffects', '#setDefaultGame', '#setDefaultMode', '#setStartup', '#setTray', '#setStartMin', '#setAutoProject', '#setUpdateUrl'].forEach((sel) => {
+    [
+      '#setSound',
+      '#setEffects',
+      '#setDefaultGame',
+      '#setDefaultMode',
+      '#setStartup',
+      '#setTray',
+      '#setStartMin',
+      '#setAutoProject',
+      '#setProjectorMonitor',
+      '#setAutoHideTv',
+      '#setUpdateUrl',
+    ].forEach((sel) => {
       container.querySelector(sel).addEventListener('change', persist);
     });
+
+    const tvScaleRange = container.querySelector('#setTvScale');
+    tvScaleRange.addEventListener('input', () => {
+      container.querySelector('#setTvScaleVal').textContent = tvScaleRange.value + '%';
+    });
+    tvScaleRange.addEventListener('change', persist);
 
     const volRange = container.querySelector('#setVolume');
     volRange.addEventListener('input', () => {
@@ -2207,9 +2462,9 @@ window.Views = (function () {
     container.querySelector('#btnPreviewUpdateBanner').addEventListener('click', () => {
       window.App.showUpdateBanner({
         currentVersion: curVer,
-        latestVersion: '1.2.0',
+        latestVersion: '1.6.0',
         hasUpdate: true,
-        releaseNotes: 'Tối ưu hiệu năng trò chơi và bổ sung tính năng mới cho lớp học.',
+        releaseNotes: 'Tối ưu hiệu năng trình chiếu TV Studio và bổ sung tính năng mới cho lớp học.',
         downloadUrl: '',
         isDemo: true,
       });

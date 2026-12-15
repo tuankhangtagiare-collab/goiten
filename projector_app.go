@@ -19,8 +19,9 @@ const projectorWindowTitle = "GoiHocSinh-Projector"
 
 // ProjectorApp is the tiny backend of the TV / projector window: no data store, display only.
 type ProjectorApp struct {
-	ctx  context.Context
-	port int
+	ctx        context.Context
+	port       int
+	monitorIdx int
 }
 
 func (p *ProjectorApp) startup(ctx context.Context) {
@@ -33,7 +34,7 @@ func (p *ProjectorApp) place() {
 	winintegration.AllowAnyForeground()
 	for i := 0; i < 40; i++ {
 		hwnd := winintegration.FindOwnWindowByTitle(projectorWindowTitle)
-		if hwnd != 0 && winintegration.CoverProjectorMonitor(hwnd) {
+		if hwnd != 0 && winintegration.CoverProjectorMonitor(hwnd, p.monitorIdx) {
 			return
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -53,8 +54,8 @@ func (p *ProjectorApp) Quit() {
 	}
 }
 
-func runProjector(port int) error {
-	pa := &ProjectorApp{port: port}
+func runProjector(port int, monitorIdx int) error {
+	pa := &ProjectorApp{port: port, monitorIdx: monitorIdx}
 	return wails.Run(&options.App{
 		Title:            projectorWindowTitle,
 		Width:            1280,

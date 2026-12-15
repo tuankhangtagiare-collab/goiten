@@ -15,6 +15,8 @@ window.API = (function () {
     startProjector: () => backend().StartProjector(),
     stopProjector: () => backend().StopProjector(),
     isProjectorActive: () => backend().IsProjectorActive(),
+    isProjectorBlackout: () => backend().IsProjectorBlackout(),
+    toggleProjectorBlackout: () => backend().ToggleProjectorBlackout(),
     projectorPublish: (kind, obj) => backend().ProjectorPublish(kind, JSON.stringify(obj || {})),
     completeFirstRunSetup: (launchAtStartup, minimizeToTray, soundEnabled) =>
       backend().CompleteFirstRunSetup(Boolean(launchAtStartup), Boolean(minimizeToTray), Boolean(soundEnabled)),

@@ -471,9 +471,14 @@ func (e *Engine) PickMultiple(req models.PickRequest, count int) (*models.MultiP
 		if len(data.Settings.QuizQuestions) > 0 {
 			qPool := append([]string{}, data.Settings.QuizQuestions...)
 			for i := 0; i < len(winners); i++ {
+				if len(qPool) == 0 {
+					// Refill pool only when number of winners exceeds question bank size
+					qPool = append([]string{}, data.Settings.QuizQuestions...)
+				}
 				qIdx, qErr := cryptoRandIndex(len(qPool))
 				if qErr == nil {
 					questions = append(questions, qPool[qIdx])
+					qPool = append(qPool[:qIdx], qPool[qIdx+1:]...)
 				}
 			}
 		}

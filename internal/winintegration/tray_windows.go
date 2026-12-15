@@ -65,6 +65,8 @@ const (
 	tpmReturnCmd   = 0x0100
 
 	menuCmdOpen        = 1001
+	menuCmdRandomNow   = 1004
+	menuCmdToggleTV    = 1005
 	menuCmdCheckUpdate = 1002
 	menuCmdQuit        = 1003
 
@@ -281,6 +283,7 @@ func (t *Tray) Stop() {
 	t.mu.Lock()
 	hwnd := t.hwnd
 	if hwnd != 0 {
+		unregisterHotkeys(hwnd)
 		procShellNotifyIconW.Call(nimDelete, uintptr(unsafe.Pointer(&t.nid)))
 		t.hwnd = 0
 	}
@@ -297,11 +300,16 @@ func (t *Tray) showContextMenu() {
 	}
 	defer procDestroyMenu.Call(menu)
 
-	lblOpen, _ := syscall.UTF16PtrFromString("Mở Gọi Học Sinh")
+	lblOpen, _ := syscall.UTF16PtrFromString("Mở bảng điều khiển (Ctrl+Alt+H)")
+	lblRandom, _ := syscall.UTF16PtrFromString("Gọi ngẫu nhiên ngay (Ctrl+Alt+R)")
+	lblTV, _ := syscall.UTF16PtrFromString("Bật / Tắt màn hình TV (Ctrl+Alt+T)")
 	lblUpdate, _ := syscall.UTF16PtrFromString("Kiểm tra cập nhật")
 	lblQuit, _ := syscall.UTF16PtrFromString("Thoát hoàn toàn")
 
 	procAppendMenuW.Call(menu, mfString, menuCmdOpen, uintptr(unsafe.Pointer(lblOpen)))
+	procAppendMenuW.Call(menu, mfString, menuCmdRandomNow, uintptr(unsafe.Pointer(lblRandom)))
+	procAppendMenuW.Call(menu, mfString, menuCmdToggleTV, uintptr(unsafe.Pointer(lblTV)))
+	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
 	procAppendMenuW.Call(menu, mfString, menuCmdCheckUpdate, uintptr(unsafe.Pointer(lblUpdate)))
 	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
 	procAppendMenuW.Call(menu, mfString, menuCmdQuit, uintptr(unsafe.Pointer(lblQuit)))
@@ -324,6 +332,14 @@ func (t *Tray) showContextMenu() {
 	case menuCmdOpen:
 		if t.cb.OnOpen != nil {
 			go t.cb.OnOpen()
+		}
+	case menuCmdRandomNow:
+		if t.cb.OnHotkey != nil {
+			go t.cb.OnHotkey(1)
+		}
+	case menuCmdToggleTV:
+		if t.cb.OnHotkey != nil {
+			go t.cb.OnHotkey(2)
 		}
 	case menuCmdCheckUpdate:
 		if t.cb.OnOpen != nil {
