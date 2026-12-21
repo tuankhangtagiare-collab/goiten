@@ -272,25 +272,21 @@ func writeFileSynced(path string, payload []byte) error {
 	return f.Close()
 }
 
-// saveLocked atomically persists data to disk using synced temp file + backup + rename.
+// saveLocked atomically persists data to disk using compact JSON + temp file + atomic rename.
+// Full OS fsync is reserved for Flush() on exit/minimize and ExportBackup() to keep Pick() instant.
 func (s *Store) saveLocked() error {
-	payload, err := json.MarshalIndent(s.data, "", "  ")
+	payload, err := json.Marshal(s.data)
 	if err != nil {
 		return fmt.Errorf("lỗi mã hóa dữ liệu JSON: %w", err)
 	}
 
 	tmpPath := s.filePath + ".tmp"
-	if err := writeFileSynced(tmpPath, payload); err != nil {
+	if err := os.WriteFile(tmpPath, payload, 0o644); err != nil {
 		return fmt.Errorf("không thể ghi tệp tạm: %w", err)
 	}
 
-	// Keep an immediate .bak mirror of the last known good data.json
-	if existing, err := os.ReadFile(s.filePath); err == nil && len(existing) > 2 {
-		_ = os.WriteFile(s.filePath+".bak", existing, 0o644)
-	}
-
 	if err := os.Rename(tmpPath, s.filePath); err != nil {
-		if writeErr := writeFileSynced(s.filePath, payload); writeErr != nil {
+		if writeErr := os.WriteFile(s.filePath, payload, 0o644); writeErr != nil {
 			_ = os.Remove(tmpPath)
 			return fmt.Errorf("không thể lưu tệp dữ liệu: %w", writeErr)
 		}
