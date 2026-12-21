@@ -1,7 +1,7 @@
 package models
 
 // AppVersion is the current semantic version of Goi Hoc Sinh.
-const AppVersion = "1.5.0"
+const AppVersion = "1.5.1"
 
 // DefaultUpdateManifestURL points to version.json on the official GitHub repository.
 const DefaultUpdateManifestURL = "https://raw.githubusercontent.com/tuankhangtagiare-collab/goiten/main/version.json"
@@ -186,7 +186,7 @@ func DefaultSettings() Settings {
 		StartMinimized:    true,
 		FirstRunCompleted: false,
 		AutoProject:       true,
-		AutoHideTVSec:     0,
+		AutoHideTVSec:     3,
 		ProjectorMonitor:  -1,
 		TVScale:           100,
 		SkippedVersion:    "",

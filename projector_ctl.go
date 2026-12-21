@@ -19,9 +19,12 @@ func (a *App) onHotkey(id int) {
 	}
 	switch id {
 	case 1: // Ctrl+Alt+R  -> random
-		// If operating on 1 monitor (Duplicate mode) while PowerPoint is active, bring window forward so students see it!
+		// Ensure the control window is unminimized/visible so WebView2 never throttles animation
 		if len(winintegration.ListMonitors()) < 2 {
 			a.ShowMainWindow()
+		} else {
+			runtime.WindowUnminimise(a.ctx)
+			runtime.WindowShow(a.ctx)
 		}
 		runtime.EventsEmit(a.ctx, "app:hotkey-pick")
 	case 2: // Ctrl+Alt+T  -> toggle TV window

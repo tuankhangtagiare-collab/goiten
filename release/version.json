@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
-  "publishedAt": "2026-12-15",
-  "notes": "Cập nhật lớn v1.5.0: TV Live Studio (chiếu Gọi nhóm & Chia nhóm lên TV, Che đen, Ẩn KQ, chỉnh cỡ chữ TV, chọn màn hình xuất) & giao diện tối giản siêu gọn mượt.",
+  "version": "1.5.1",
+  "publishedAt": "2026-12-21",
+  "notes": "Cập nhật v1.5.1: Tự động quay lại PowerPoint sau 3 giây, sửa phím tắt Ctrl+Alt+R trong PowerPoint & tối ưu tiết kiệm pin laptop.",
   "downloadUrl": "https://raw.githubusercontent.com/tuankhangtagiare-collab/goiten/main/release/GoiHocSinh-Setup.exe"
 }

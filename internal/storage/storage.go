@@ -101,6 +101,12 @@ func normalizeAppData(parsed *models.AppData) {
 		}
 		parsed.Version = 4
 	}
+	if parsed.Version < 5 {
+		if parsed.Settings.AutoHideTVSec == 0 {
+			parsed.Settings.AutoHideTVSec = 3
+		}
+		parsed.Version = 5
+	}
 	if parsed.Settings.TVScale < 70 || parsed.Settings.TVScale > 160 {
 		parsed.Settings.TVScale = 100
 	}

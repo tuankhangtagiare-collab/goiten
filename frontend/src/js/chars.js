@@ -501,6 +501,7 @@ window.Stage2D = (function () {
     }
 
     let rafId = 0;
+    let idleTimerId = 0;
     let stopped = false;
     let last = performance.now();
     const startAt = last;
@@ -508,12 +509,27 @@ window.Stage2D = (function () {
 
     function tick(now) {
       if (stopped) return;
+      if (document.hidden) {
+        idleTimerId = setTimeout(() => {
+          if (!stopped) rafId = requestAnimationFrame(tick);
+        }, 400);
+        return;
+      }
+      const isPicking = Boolean(window.AppState && window.AppState.isPicking);
       const dt = Math.min(0.035, Math.max(0.001, (now - last) / 1000));
       last = now;
       beginLabelFrame(dt);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       onFrame(ctx, width, height, dt, (now - startAt) / 1000);
-      rafId = requestAnimationFrame(tick);
+
+      if (isPicking) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        // Power-saving idle mode (~5 FPS) to preserve laptop battery, wakes to 60/120fps immediately on pick!
+        idleTimerId = setTimeout(() => {
+          if (!stopped) rafId = requestAnimationFrame(tick);
+        }, 180);
+      }
     }
     rafId = requestAnimationFrame(tick);
 
@@ -529,6 +545,7 @@ window.Stage2D = (function () {
       destroy() {
         stopped = true;
         cancelAnimationFrame(rafId);
+        clearTimeout(idleTimerId);
         if (ro) ro.disconnect();
         else window.removeEventListener('resize', resize);
       },

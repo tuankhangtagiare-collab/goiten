@@ -12,6 +12,14 @@ window.Views = (function () {
   }
 
   let classroomTimerId = null;
+  let autoCloseTvTimer = null;
+
+  function cancelAutoCloseTV() {
+    if (autoCloseTvTimer) {
+      clearTimeout(autoCloseTvTimer);
+      autoCloseTvTimer = null;
+    }
+  }
 
   function formatTimer(sec) {
     const m = Math.floor(sec / 60);
@@ -1131,6 +1139,7 @@ window.Views = (function () {
     // Helper to execute pick
     const runPick = async () => {
       if (st.isPicking) return;
+      cancelAutoCloseTV();
       const overlay = container.querySelector('#winnerOverlay');
       if (overlay) overlay.classList.add('hidden');
       if (window.Projector) window.Projector.publishHide();
@@ -1225,7 +1234,28 @@ window.Views = (function () {
         const calledBtn = container.querySelector('#btnShowCalled');
         if (calledBtn) calledBtn.textContent = `Đã gọi (${res.usedCount})`;
         if (startLabel) {
-          startLabel.textContent = res.exhausted && st.mode === 'no_repeat' ? 'Đã gọi hết — Đặt lại lượt' : 'Bắt đầu gọi';
+          startLabel.textContent = res.exhausted && st.mode === 'no_repeat' ? 'Đã gọi hết — Đặt lại' : 'Bắt đầu gọi';
+        }
+
+        // Auto-close TV window after N seconds (default 3s) so PowerPoint slideshow reappears automatically!
+        const closeSec = typeof st.settings.autoHideTvSec === 'number' ? st.settings.autoHideTvSec : 3;
+        if (st.projectorOn && closeSec > 0) {
+          cancelAutoCloseTV();
+          autoCloseTvTimer = setTimeout(async () => {
+            autoCloseTvTimer = null;
+            if (st.isPicking || !st.projectorOn) return;
+            try {
+              await window.API.stopProjector();
+            } catch (_) {}
+            st.projectorOn = false;
+            st.projectorBlackout = false;
+            const tvBtn = container.querySelector('#btnSendToTV');
+            if (tvBtn) {
+              tvBtn.classList.remove('is-on');
+              const sp = tvBtn.querySelector('span:last-child');
+              if (sp) sp.textContent = 'Chiếu TV';
+            }
+          }, closeSec * 1000);
         }
       } catch (err) {
         const msg = String(err && err.message ? err.message : err);
@@ -2208,13 +2238,13 @@ window.Views = (function () {
               </select>
             </div>
             <div>
-              <label class="field-label" for="setAutoHideTv">Tự thu gọn bảng tên trên TV</label>
+              <label class="field-label" for="setAutoHideTv">Tự tắt màn TV quay lại PowerPoint</label>
               <select id="setAutoHideTv" class="select" style="min-height:36px;font-size:13px;">
-                <option value="0" ${curAutoHide === 0 ? 'selected' : ''}>Giữ đến khi đóng</option>
+                <option value="0" ${curAutoHide === 0 ? 'selected' : ''}>Giữ màn TV (không tự tắt)</option>
+                <option value="2" ${curAutoHide === 2 ? 'selected' : ''}>Sau 2 giây</option>
+                <option value="3" ${curAutoHide === 3 ? 'selected' : ''}>Sau 3 giây (Khuyên dùng)</option>
                 <option value="5" ${curAutoHide === 5 ? 'selected' : ''}>Sau 5 giây</option>
                 <option value="8" ${curAutoHide === 8 ? 'selected' : ''}>Sau 8 giây</option>
-                <option value="12" ${curAutoHide === 12 ? 'selected' : ''}>Sau 12 giây</option>
-                <option value="20" ${curAutoHide === 20 ? 'selected' : ''}>Sau 20 giây</option>
               </select>
             </div>
           </div>
