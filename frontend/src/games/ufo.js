@@ -78,6 +78,7 @@
         alpha: 1,
         bubble: '',
         bubbleT: 0,
+        fleeBiasY: S.rnd(-0.85, 0.85),
       };
     });
   }
@@ -399,14 +400,20 @@
         continue;
       }
 
-      // Kids panic & flee when UFO searchlight passes nearby!
-      const underBeam = playState && Math.abs(k.x - ufo.x) < 95;
+      // Kids panic & scatter in 2D directions when UFO searchlight passes nearby!
+      const dx = k.x - ufo.x;
+      const underBeam = playState && Math.abs(dx) < 110;
       k.panic = Boolean(underBeam);
 
       if (underBeam) {
-        const dir = k.x < ufo.x ? -1 : 1;
-        k.x = S.clamp(k.x + dir * k.spd * 2.1 * dt, minX, maxX);
-        k.flip = dir;
+        const dirX = dx < 0 ? -1 : 1;
+        const vy = (k.fleeBiasY || 0) * k.spd * 1.45;
+        k.x = S.clamp(k.x + dirX * k.spd * 1.9 * dt, minX, maxX);
+        k.y = S.clamp(k.y + vy * dt, minY, maxY);
+        if (k.y <= minY + 1 || k.y >= maxY - 1) {
+          k.fleeBiasY = -(k.fleeBiasY || 0.4);
+        }
+        k.flip = dirX;
         k.walkT += dt * 16;
         if (!k.bubble && Math.random() < 0.02) {
           k.bubble = Math.random() < 0.5 ? 'Chạy đi!' : 'Á UFO!';
