@@ -400,25 +400,23 @@
         continue;
       }
 
-      // Kids panic & scatter in random 2D directions ONLY while UFO beam is actively hunting!
-      const underBeam = Boolean(playState && !playState.done && ufo.beam > 0.2 && Math.abs(k.x - ufo.x) < 95);
+      // Kids clear out of the UFO spotlight beam at staggered personal distances so the target stands out clearly,
+      // and immediately resume normal wandering once capture finishes (!playState.done).
+      const dx = k.x - ufo.x;
+      const safeDist = 95 + (S.hash(k.id) % 75);
+      const underBeam = Boolean(playState && !playState.done && ufo.beam > 0.2 && Math.abs(dx) < safeDist);
       k.panic = underBeam;
 
       if (underBeam) {
         k.wait = 0;
-        const fdx = k.tx - k.x;
-        const fdy = k.ty - k.y;
-        const fdist = Math.hypot(fdx, fdy);
-        const fstep = k.spd * 2.1 * dt;
-        if (fdist <= fstep || Math.abs(k.tx - ufo.x) < 95) {
-          // Pick a fresh random destination anywhere on the meadow
-          k.tx = S.rnd(minX, maxX);
-          k.ty = S.rnd(minY, maxY);
-        } else {
-          k.x += (fdx / fdist) * fstep;
-          k.y += (fdy / fdist) * fstep;
-          k.flip = fdx < 0 ? -1 : 1;
+        const dirX = dx < 0 ? -1 : 1;
+        const vy = (k.fleeBiasY || 0) * k.spd * 1.15;
+        k.x = S.clamp(k.x + dirX * k.spd * 2.0 * dt, minX, maxX);
+        k.y = S.clamp(k.y + vy * dt, minY, maxY);
+        if (k.y <= minY + 1 || k.y >= maxY - 1) {
+          k.fleeBiasY = -(k.fleeBiasY || 0.4);
         }
+        k.flip = dirX;
         k.walkT += dt * 16;
         if (!k.bubble && Math.random() < 0.02) {
           k.bubble = Math.random() < 0.5 ? 'Chạy đi!' : 'Á UFO!';
