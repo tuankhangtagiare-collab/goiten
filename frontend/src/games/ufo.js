@@ -79,6 +79,7 @@
         bubble: '',
         bubbleT: 0,
         fleeBiasY: S.rnd(-0.85, 0.85),
+        safeDist: S.rnd(105, 220),
       };
     });
   }
@@ -400,34 +401,54 @@
         continue;
       }
 
-      // Kids clear out of the UFO spotlight beam at staggered personal distances so the target stands out clearly,
-      // and immediately resume normal wandering once capture finishes (!playState.done).
+      // Kids clear out of the UFO spotlight beam while actively hunting so the target stands out clearly.
+      // Each kid has its own wide safeDist AND immediately gets a fresh far-away target (k.tx, k.ty)
+      // so they NEVER ping-pong or line up into two vertical walls at the edge of the beam!
+      const beamActive = Boolean(playState && !playState.done && ufo.beam > 0.2);
       const dx = k.x - ufo.x;
-      const safeDist = 95 + (S.hash(k.id) % 75);
-      const underBeam = Boolean(playState && !playState.done && ufo.beam > 0.2 && Math.abs(dx) < safeDist);
+      const absDx = Math.abs(dx);
+      const clearRadius = k.safeDist || 130;
+      const underBeam = beamActive && absDx < clearRadius;
       k.panic = underBeam;
 
       if (underBeam) {
         k.wait = 0;
-        const dirX = dx < 0 ? -1 : 1;
-        const vy = (k.fleeBiasY || 0) * k.spd * 1.15;
-        k.x = S.clamp(k.x + dirX * k.spd * 2.0 * dt, minX, maxX);
-        k.y = S.clamp(k.y + vy * dt, minY, maxY);
-        if (k.y <= minY + 1 || k.y >= maxY - 1) {
-          k.fleeBiasY = -(k.fleeBiasY || 0.4);
+        const dirX = dx === 0 ? (k.idx % 2 === 0 ? -1 : 1) : dx < 0 ? -1 : 1;
+        // Ensure destination is pushed well outside the beam on the flee side (prevents bouncing back into a wall!)
+        const minSafeLeft = Math.max(minX, Math.min(maxX, ufo.x - clearRadius - 25));
+        const maxSafeRight = Math.max(minX, Math.min(maxX, ufo.x + clearRadius + 25));
+        if (dirX < 0 && k.tx > minSafeLeft) {
+          k.tx = S.rnd(minX, minSafeLeft);
+          k.ty = S.rnd(minY, maxY);
+        } else if (dirX > 0 && k.tx < maxSafeRight) {
+          k.tx = S.rnd(maxSafeRight, maxX);
+          k.ty = S.rnd(minY, maxY);
         }
-        k.flip = dirX;
+
+        const fdx = k.tx - k.x;
+        const fdy = k.ty - k.y;
+        const fdist = Math.hypot(fdx, fdy);
+        const fstep = k.spd * 2.15 * dt;
+        if (fdist > 1) {
+          const moveX = (fdx / fdist) * Math.min(fstep, fdist);
+          const moveY = (fdy / fdist) * Math.min(fstep, fdist);
+          // Blend gentle outward bias so anyone right under the center escapes quickly
+          const boostX = absDx < 75 ? dirX * k.spd * 1.1 * dt : 0;
+          k.x = S.clamp(k.x + moveX + boostX, minX, maxX);
+          k.y = S.clamp(k.y + moveY, minY, maxY);
+          k.flip = moveX + boostX < 0 ? -1 : 1;
+        }
         k.walkT += dt * 16;
-        if (!k.bubble && Math.random() < 0.02) {
+        if (!k.bubble && Math.random() < 0.018) {
           k.bubble = Math.random() < 0.5 ? 'Chạy đi!' : 'Á UFO!';
           k.bubbleT = 0.8;
         }
       } else if (k.wait > 0) {
         k.wait -= dt;
       } else {
-        const dx = k.tx - k.x;
-        const dy = k.ty - k.y;
-        const dist = Math.hypot(dx, dy);
+        const wdx = k.tx - k.x;
+        const wdy = k.ty - k.y;
+        const dist = Math.hypot(wdx, wdy);
         const step = k.spd * dt;
         if (dist <= step) {
           k.x = k.tx;
@@ -436,10 +457,40 @@
           k.tx = S.rnd(minX, maxX);
           k.ty = S.rnd(minY, maxY);
         } else {
-          k.x += (dx / dist) * step;
-          k.y += (dy / dist) * step;
-          k.flip = dx < 0 ? -1 : 1;
+          k.x += (wdx / dist) * step;
+          k.y += (wdy / dist) * step;
+          k.flip = wdx < 0 ? -1 : 1;
           k.walkT += dt * 10;
+        }
+      }
+    }
+
+    // Soft crowd separation so kids never stack into one lump anywhere on the meadow
+    const minSep = kids.length > 80 ? 22 : kids.length > 40 ? 28 : 34;
+    const minSepSq = minSep * minSep;
+    const pushStrength = 90 * dt;
+    for (let i = 0; i < kids.length; i++) {
+      const a = kids[i];
+      if (playState && a === playState.target && a.abducted > 0) continue;
+      for (let j = i + 1; j < kids.length; j++) {
+        const b = kids[j];
+        if (playState && b === playState.target && b.abducted > 0) continue;
+        let sx = b.x - a.x;
+        let sy = b.y - a.y;
+        const d2 = sx * sx + sy * sy;
+        if (d2 < minSepSq) {
+          if (d2 < 0.01) {
+            sx = (i % 2 === 0 ? 1 : -1) * 0.5;
+            sy = (j % 2 === 0 ? 1 : -1) * 0.5;
+          }
+          const d = Math.sqrt(sx * sx + sy * sy);
+          const overlap = (minSep - d) / minSep;
+          const px = (sx / d) * overlap * pushStrength;
+          const py = (sy / d) * overlap * pushStrength;
+          a.x = S.clamp(a.x - px, minX, maxX);
+          a.y = S.clamp(a.y - py, minY, maxY);
+          b.x = S.clamp(b.x + px, minX, maxX);
+          b.y = S.clamp(b.y + py, minY, maxY);
         }
       }
     }
